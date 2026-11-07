@@ -1,0 +1,27 @@
+# Caddy: TLS y proxy inverso. Solo accesible por 127.0.0.1 (desarrollo) o
+# por la IP de Tailscale (producción). Nunca por internet público.
+{
+	admin off
+	auto_https disable_redirects
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$CADDY_SITE_ADDRESS:localhost} {
+	# Desarrollo: CA interna de Caddy. Producción con Tailscale: ver docs/despliegue.md.
+	tls internal
+
+	encode zstd gzip
+
+	request_body {
+		max_size 50MB
+	}
+
+	header {
+		-Server
+		-Via
+	}
+
+	reverse_proxy app:3000
+}

@@ -1,0 +1,115 @@
+@import "tailwindcss";
+
+/*
+ * Sistema de diseño. Pensado primero para móvil (375 px).
+ * - Contraste: todos los pares texto/fondo cumplen WCAG 2.2 AA (≥ 4.5:1;
+ *   se verifican en tests/unit/contraste.test.ts).
+ * - Objetivos táctiles: mínimo 44 × 44 px (--tactil).
+ * - Áreas seguras de iPhone: env(safe-area-inset-*).
+ */
+@theme {
+  --font-sans:
+    system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+
+  --color-fondo: #f6f7f9;
+  --color-superficie: #ffffff;
+  --color-borde: #c9ced6; /* separadores decorativos */
+  --color-borde-control: #6b7380; /* bordes de controles: ≥ 3:1 */
+  --color-texto: #1a1f29;
+  --color-texto-suave: #4a5262;
+  --color-primario: #0b5f73;
+  --color-primario-hover: #084b5b;
+  --color-primario-suave: #e3f1f4;
+  --color-sobre-primario: #ffffff;
+  --color-peligro: #a4161a;
+  --color-peligro-suave: #fdecec;
+  --color-aviso: #7a4b00;
+  --color-aviso-suave: #fff4dc;
+  --color-exito: #1d6b38;
+  --color-exito-suave: #e6f4ea;
+  --color-foco: #1f6feb;
+
+  --spacing-tactil: 2.75rem; /* 44 px */
+  --breakpoint-md: 48rem; /* 768 px  tableta vertical */
+  --breakpoint-lg: 64rem; /* 1024 px tableta horizontal */
+  --breakpoint-xl: 80rem; /* 1280 px computadora */
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    /* Evita el desplazamiento horizontal de página. */
+    overflow-x: clip;
+  }
+
+  body {
+    @apply bg-fondo font-sans text-texto antialiased;
+    min-height: 100dvh;
+    overflow-x: clip;
+    /* 16 px en controles evita el zoom automático de Safari al enfocar. */
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-foco);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    font: inherit;
+    font-size: max(1rem, 16px);
+  }
+
+  img,
+  svg,
+  video {
+    max-width: 100%;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /* Contenedor que respeta las áreas seguras laterales (iPhone en horizontal). */
+  .area-segura-x {
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+
+  /* Navegación inferior fija con área segura del indicador de inicio. */
+  .nav-inferior {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* Espacio para que la navegación inferior no tape el contenido. */
+  .con-nav-inferior {
+    padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+
+  .barra-superior {
+    padding-top: env(safe-area-inset-top);
+  }
+}
+
+@media print {
+  .no-imprimir {
+    display: none !important;
+  }
+  body {
+    background: #fff;
+  }
+}

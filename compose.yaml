@@ -1,0 +1,120 @@
+# Sistema clínico: desarrollo y despliegue con un solo archivo.
+# Arranque desde cero: `npm run dev:up` (genera .env si falta y levanta todo).
+#
+# Seguridad: ningún puerto se publica fuera de 127.0.0.1. En producción solo
+# Caddy escucha, y lo hace en la IP de Tailscale (CADDY_BIND). Ver docs/despliegue.md.
+
+name: sistema-clinico
+
+x-db-env: &db-env
+  DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+
+x-s3-env: &s3-env
+  S3_ENDPOINT: http://almacen:3900
+  S3_REGION: ${S3_REGION}
+  S3_BUCKET: ${S3_BUCKET}
+  S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+  S3_SECRET_KEY: ${S3_SECRET_KEY}
+  S3_FORCE_PATH_STYLE: ${S3_FORCE_PATH_STYLE}
+
+services:
+  db:
+    image: postgres:18.6-alpine3.24
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --locale-provider=icu --icu-locale=es-PE"
+      TZ: America/Lima
+    volumes:
+      - pgdata:/var/lib/postgresql
+    ports:
+      - "127.0.0.1:5432:5432" # solo para pruebas/scripts desde el host
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  almacen:
+    image: dxflrs/garage:v2.4.1
+    restart: unless-stopped
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET}
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN}
+    volumes:
+      - ./infra/garage/garage.toml:/etc/garage.toml:ro
+      - garage_meta:/var/lib/garage/meta
+      - garage_data:/var/lib/garage/data
+    ports:
+      - "127.0.0.1:3900:3900" # API S3 solo para pruebas desde el host
+
+  # Tarea única: prepara almacén, aplica migraciones y (en demo) la semilla ficticia.
+  init:
+    build: { context: ., target: tools }
+    restart: "no"
+    depends_on:
+      db: { condition: service_healthy }
+      almacen: { condition: service_started }
+    environment:
+      <<: [*db-env, *s3-env]
+      NODE_ENV: development
+      DATABASE_URL_TEST: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}_test
+      GARAGE_ADMIN_URL: http://almacen:3903
+      GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN}
+      APP_DEMO_MODE: ${APP_DEMO_MODE}
+    command:
+      - sh
+      - -c
+      - >-
+        npx tsx scripts/init-almacen.ts &&
+        npx tsx scripts/migrate.ts &&
+        if [ "$$APP_DEMO_MODE" = "true" ]; then npx tsx scripts/seed.ts; fi
+
+  app:
+    build: { context: ., target: runner }
+    restart: unless-stopped
+    depends_on:
+      init: { condition: service_completed_successfully }
+    environment:
+      <<: [*db-env, *s3-env]
+      APP_URL: ${APP_URL}
+      APP_LOCALE: ${APP_LOCALE}
+      APP_TIMEZONE: ${APP_TIMEZONE}
+      APP_CURRENCY: ${APP_CURRENCY}
+      APP_DEMO_MODE: ${APP_DEMO_MODE}
+      SESSION_SECRET: ${SESSION_SECRET}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY}
+      SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES}
+      LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS}
+      LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES}
+      RETENTION_YEARS: ${RETENTION_YEARS}
+      TZ: America/Lima
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    depends_on:
+      app: { condition: service_healthy }
+    environment:
+      CADDY_SITE_ADDRESS: ${CADDY_SITE_ADDRESS}
+    ports:
+      - "${CADDY_BIND}:${CADDY_HTTPS_PORT}:443"
+    volumes:
+      - ./infra/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+
+volumes:
+  pgdata:
+  garage_meta:
+  garage_data:
+  caddy_data:
+  caddy_config:

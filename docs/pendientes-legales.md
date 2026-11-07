@@ -1,0 +1,23 @@
+# Pendientes legales
+
+> **Ninguno de estos puntos está resuelto.** Los debe validar un especialista (abogado o asesor en salud o protección de datos) **antes de cargar datos reales**. El sistema deja opciones configurables donde la respuesta puede cambiar el comportamiento.
+
+| # | Pregunta | Estado | Impacto en el sistema | Configuración o acción prevista |
+| --- | --- | --- | --- | --- |
+| 1 | ¿Aplica completa la **NTS 139-MINSA/2018/DGAIN** (gestión de la historia clínica)? ¿El consultorio es **IPRESS** registrada en RENIPRESS? | **Pendiente** | Contenido mínimo de la historia, formatos, plazos de conservación (análisis: 5 años en archivo activo y 15 en pasivo) y custodia | Las plantillas de atención son ampliables. La retención es configurable con un mínimo de 20 años y sin borrado automático |
+| 2 | ¿El sistema requiere **firma digital** (Ley 27269 y su reglamento) o **acreditación ante el RENHICE** (Ley 30024) para tener validez como historia clínica electrónica? | **Pendiente** | El sistema se presenta como **historia clínica informatizada**, no como HCE acreditada. La firma del paciente se trata como documento impreso, firmado y cargado | Hay una opción prevista para configurar una firma digital válida (Fase 2), desactivada por defecto. La integración con RENHICE queda fuera de alcance |
+| 3 | ¿Debe **inscribirse el banco de datos personales** ante la ANPD y **designarse un oficial de datos personales** (Ley 29733 y D.S. 016-2024-JUS)? | **Pendiente** | Se tratan datos sensibles de salud | El registro de incidentes, la auditoría de accesos y las exportaciones por paciente (para atender derechos ARCO) se implementan en la Fase 1 |
+| 4 | ¿Alojar los datos o las copias **fuera de Perú** exige medidas adicionales (flujo transfronterizo, art. 15 de la Ley 29733)? | **Pendiente** | Afecta a dónde se ubican el servidor y el destino remoto de Restic | Por defecto, el servidor y las copias quedan en el consultorio o en Perú. Cualquier destino externo se configura de forma explícita y queda documentado |
+| 5 | ¿Qué **comprobante** corresponde según la forma legal del consultorio (persona natural con recibo por honorarios electrónico, o empresa con factura o boleta electrónica)? | **Pendiente** | El sistema **no emite** comprobantes ante SUNAT. Solo registra el tipo y el número emitido externamente | `configuracion.comprobante_tipo_defecto` (por defecto `RECIBO_HONORARIOS_ELECTRONICO`). Los cobros están separados de los comprobantes |
+
+## Otros puntos a validar
+
+| Tema | Pregunta | Estado |
+| --- | --- | --- |
+| Catálogo CIE-10 | ¿Qué fuente y licencia se usa (OPS/OMS, MINSA)? Si no hay una licencia verificable, el sistema queda con un importador y datos de prueba (Fase 1) | Pendiente |
+| Consentimiento informado | Formatos y contenido mínimo según la normativa vigente y la especialidad | Pendiente |
+| Recordatorios por WhatsApp o correo | Base legal y consentimiento del paciente para recibir mensajes. Los mensajes no incluirán datos clínicos | Pendiente |
+| Menores de edad | Quién puede firmar consentimientos y acceder a la historia (padres, tutores, menores maduros) | Pendiente |
+| Medicamentos | Catálogo propio de uso en Perú (no se reutiliza el vademécum del programa anterior) y su fuente (DIGEMID) | Pendiente |
+
+_Última revisión: 2026-11-07, Fase 0. Ningún punto marcado como resuelto._

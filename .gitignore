@@ -1,0 +1,27 @@
+# dependencias y build
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+# pruebas
+playwright-report/
+test-results/
+blob-report/
+coverage/
+
+# secretos y datos locales: NUNCA al repositorio
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+backups/
+data/
+restic-password*
+
+# sistema
+.DS_Store
+Thumbs.db

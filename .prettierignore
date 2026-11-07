@@ -1,0 +1,7 @@
+.next
+node_modules
+migrations/meta
+playwright-report
+test-results
+package-lock.json
+*.md

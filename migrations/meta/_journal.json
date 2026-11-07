@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1794061421114,
+      "tag": "0000_extensiones_busqueda",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794061433706,
+      "tag": "0001_base_consultorio_paciente",
+      "breakpoints": true
+    }
+  ]
+}
