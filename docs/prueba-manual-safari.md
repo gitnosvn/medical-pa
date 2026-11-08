@@ -52,6 +52,12 @@ Registro por fase:
 ## Específico por fase
 
 - **Fase 1:** inicio de sesión con llave de acceso (Face ID/Touch ID) o TOTP. Cierre por inactividad. Ficha del paciente con alergias siempre visibles. Carga de adjuntos desde la cámara.
-- **Fase 2:** ciclo completo de consulta en iPhone (buscar, resumen, atención, receta, cita, firma, cobro). Impresión o PDF desde Safari. Borrador conservado al perder la conexión.
+- **Fase 2:**
+  - Ciclo completo en iPhone: buscar paciente → nueva cita → «Llegó» → «Atender» → registro y diagnóstico → receta (buscar medicamento, emitir) → firmar → la cita aparece como «Atendida» en Hoy.
+  - «Imprimir / PDF» abre el PDF en una pestaña nueva; desde ahí se imprime (AirPrint) o se comparte. Probar receta (A5), atención, documento y orden de estudio.
+  - Modo avión durante una atención: «Guardar» muestra «Sin conexión · guardado cifrado en este dispositivo»; al desactivar el modo avión se envía solo. Con una recarga sin conexión previa, aparece «Recuperar y enviar».
+  - Consentimiento: generar, imprimir y cargar la foto del papel firmado con «Tomar foto»; pasa a «Firmado».
+  - Agenda en iPad horizontal: vista semanal en 7 columnas; en iPhone, días apilados.
+  - Teclado: la hora de la cita abre el selector de hora; la duración y los días de descanso, el teclado numérico.
 - **Fase 3:** cobro con varias líneas en iPhone. Teclado decimal en importes.
 - **Fase 4:** importador (solo en computadora o iPad).

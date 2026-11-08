@@ -20,7 +20,9 @@ import {
   jsonb,
   pgEnum,
   pgTable,
+  smallint,
   text,
+  type AnyPgColumn,
   timestamp,
   uniqueIndex,
   uuid,
@@ -57,11 +59,25 @@ export const configuracion = pgTable(
     prefijoNhc: text("prefijo_nhc").notNull().default(""),
     /** Si el rol Asistente puede leer texto clínico. Por defecto, no. */
     asistenteVeClinico: boolean("asistente_ve_clinico").notNull().default(false),
+    /** Agenda: duración por defecto de una cita y horario visible. */
+    duracionCitaMinutos: integer("duracion_cita_minutos").notNull().default(20),
+    agendaHoraInicio: text("agenda_hora_inicio").notNull().default("08:00"),
+    agendaHoraFin: text("agenda_hora_fin").notNull().default("20:00"),
+    /** Recordatorios de cita (sin datos clínicos). Los canales exigen credenciales en .env. */
+    recordatoriosActivos: boolean("recordatorios_activos").notNull().default(false),
+    recordatorioHorasAntes: integer("recordatorio_horas_antes").notNull().default(24),
+    /**
+     * Firma digital (Ley 27269). Prevista y DESACTIVADA: no hay integración con
+     * un certificado acreditado. Ver docs/pendientes-legales.md (punto 2).
+     */
+    firmaDigitalHabilitada: boolean("firma_digital_habilitada").notNull().default(false),
     ...tiempos,
   },
   (t) => [
     check("configuracion_fila_unica", sql`${t.id} = 1`),
     check("configuracion_retencion_minima", sql`${t.retencionAnios} >= 20`),
+    check("configuracion_duracion_cita", sql`${t.duracionCitaMinutos} BETWEEN 5 AND 240`),
+    check("configuracion_horas_recordatorio", sql`${t.recordatorioHorasAntes} BETWEEN 1 AND 168`),
   ],
 );
 
@@ -204,6 +220,7 @@ export const tipoDocumento = pgEnum("tipo_documento", [
 ]);
 
 export const sexo = pgEnum("sexo", ["F", "M", "X"]);
+export const canalRecordatorio = pgEnum("canal_recordatorio", ["NINGUNO", "EMAIL", "WHATSAPP"]);
 
 export const paciente = pgTable(
   "paciente",
@@ -229,6 +246,9 @@ export const paciente = pgTable(
     grupoSanguineo: text("grupo_sanguineo"),
     factorRh: text("factor_rh"),
     seguro: text("seguro"),
+    /** Consentimiento para recibir recordatorios (sin datos clínicos) y canal elegido. */
+    recordatorioCanal: canalRecordatorio("recordatorio_canal").notNull().default("NINGUNO"),
+    recordatorioConsentidoEn: timestamp("recordatorio_consentido_en", { withTimezone: true }),
     /** Número de historia del sistema anterior (importación, Fase 4). */
     numeroAntiguo: text("numero_antiguo"),
     /** Marca explícita de datos ficticios (semilla y pruebas). */
@@ -444,6 +464,9 @@ export const adjunto = pgTable(
       .notNull()
       .references(() => paciente.id),
     atencionId: uuid("atencion_id").references(() => atencion.id),
+    /** Resultado de un estudio o consentimiento firmado escaneado. */
+    estudioId: uuid("estudio_id").references((): AnyPgColumn => estudio.id),
+    consentimientoId: uuid("consentimiento_id").references((): AnyPgColumn => consentimiento.id),
     categoria: categoriaAdjunto("categoria").notNull().default("CLINICO"),
     descripcion: text("descripcion"),
     nombreOriginal: text("nombre_original").notNull(),
@@ -467,4 +490,377 @@ export const adjunto = pgTable(
     uniqueIndex("adjunto_clave_uq").on(t.claveObjeto),
     check("adjunto_sha256", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
   ],
+);
+
+// ---------------------------------------------------------------------------
+// Fase 2 · Agenda, lista de espera y recordatorios
+// ---------------------------------------------------------------------------
+
+export const estadoCita = pgEnum("estado_cita", [
+  "PROGRAMADA",
+  "CONFIRMADA",
+  "EN_ESPERA", // el paciente llegó
+  "EN_ATENCION",
+  "ATENDIDA",
+  "NO_ASISTIO",
+  "CANCELADA",
+]);
+
+/**
+ * Cita. Un paciente puede tener muchas (historial completo). La base impide
+ * solapes para un mismo profesional entre citas activas (restricción EXCLUDE en
+ * la migración 0006) y nunca se borran: se cancelan con motivo.
+ */
+export const cita = pgTable(
+  "cita",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pacienteId: uuid("paciente_id")
+      .notNull()
+      .references(() => paciente.id),
+    profesionalId: uuid("profesional_id")
+      .notNull()
+      .references(() => usuario.id),
+    inicio: timestamp("inicio", { withTimezone: true }).notNull(),
+    fin: timestamp("fin", { withTimezone: true }).notNull(),
+    estado: estadoCita("estado").notNull().default("PROGRAMADA"),
+    /** Motivo administrativo (p. ej. «Control»). No se envía en recordatorios. */
+    motivo: text("motivo"),
+    notas: text("notas"),
+    atencionId: uuid("atencion_id").references(() => atencion.id),
+    motivoCancelacion: text("motivo_cancelacion"),
+    llegadaEn: timestamp("llegada_en", { withTimezone: true }),
+    creadoPor: uuid("creado_por")
+      .notNull()
+      .references(() => usuario.id),
+    ...tiempos,
+  },
+  (t) => [
+    index("cita_inicio_idx").on(t.inicio),
+    index("cita_paciente_idx").on(t.pacienteId, t.inicio),
+    check("cita_rango", sql`${t.fin} > ${t.inicio}`),
+    check("cita_duracion_maxima", sql`${t.fin} - ${t.inicio} <= interval '8 hours'`),
+  ],
+);
+
+export const estadoEspera = pgEnum("estado_espera", ["PENDIENTE", "CITADO", "DESCARTADO"]);
+export const prioridadEspera = pgEnum("prioridad_espera", ["NORMAL", "ALTA"]);
+
+export const listaEspera = pgTable(
+  "lista_espera",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pacienteId: uuid("paciente_id")
+      .notNull()
+      .references(() => paciente.id),
+    motivo: text("motivo").notNull(),
+    prioridad: prioridadEspera("prioridad").notNull().default("NORMAL"),
+    /** Preferencia de horario («mañanas», «después de las 17 h»…). */
+    preferencia: text("preferencia"),
+    estado: estadoEspera("estado").notNull().default("PENDIENTE"),
+    citaId: uuid("cita_id").references(() => cita.id),
+    motivoDescarte: text("motivo_descarte"),
+    creadoPor: uuid("creado_por")
+      .notNull()
+      .references(() => usuario.id),
+    resueltoEn: timestamp("resuelto_en", { withTimezone: true }),
+    ...tiempos,
+  },
+  (t) => [index("lista_espera_estado_idx").on(t.estado, t.creadoEn)],
+);
+
+export const estadoRecordatorio = pgEnum("estado_recordatorio", [
+  "PENDIENTE",
+  "ENVIADO",
+  "ERROR",
+  "OMITIDO",
+  "CANCELADO",
+]);
+
+/** Recordatorio de cita. El mensaje solo contiene fecha, hora y consultorio. */
+export const recordatorio = pgTable(
+  "recordatorio",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    citaId: uuid("cita_id")
+      .notNull()
+      .references(() => cita.id),
+    canal: canalRecordatorio("canal").notNull(),
+    programadoPara: timestamp("programado_para", { withTimezone: true }).notNull(),
+    estado: estadoRecordatorio("estado").notNull().default("PENDIENTE"),
+    intentos: smallint("intentos").notNull().default(0),
+    enviadoEn: timestamp("enviado_en", { withTimezone: true }),
+    /** Motivo de omisión o error técnico (nunca contenido del mensaje). */
+    detalle: text("detalle"),
+    ...tiempos,
+  },
+  (t) => [
+    index("recordatorio_pendiente_idx").on(t.estado, t.programadoPara),
+    uniqueIndex("recordatorio_cita_canal_uq").on(t.citaId, t.canal),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Fase 2 · Medicamentos y recetas
+// ---------------------------------------------------------------------------
+
+/**
+ * Catálogo propio de medicamentos (no se reutiliza ningún vademécum). La fuente
+ * oficial (DIGEMID) está pendiente: ver docs/pendientes-legales.md.
+ */
+export const medicamento = pgTable(
+  "medicamento",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Denominación común internacional. */
+    dci: text("dci").notNull(),
+    nombreComercial: text("nombre_comercial"),
+    concentracion: text("concentracion").notNull(),
+    forma: text("forma").notNull(),
+    presentacion: text("presentacion"),
+    viaDefecto: text("via_defecto"),
+    /** Grupos para el aviso de alergias (penicilina, sulfonamida, aine…). */
+    gruposAlergia: text("grupos_alergia")
+      .array()
+      .notNull()
+      .default(sql`'{}'::text[]`),
+    activo: boolean("activo").notNull().default(true),
+    fuente: text("fuente").notNull(),
+    ficticio: boolean("ficticio").notNull().default(false),
+    busqueda: tsvector("busqueda").generatedAlwaysAs(
+      sql`to_tsvector('public.es_unaccent', coalesce(dci, '') || ' ' || coalesce(nombre_comercial, '') || ' ' || coalesce(concentracion, '') || ' ' || coalesce(forma, ''))`,
+    ),
+    ...tiempos,
+  },
+  (t) => [
+    index("medicamento_busqueda_idx").using("gin", t.busqueda),
+    uniqueIndex("medicamento_uq").on(
+      t.dci,
+      t.concentracion,
+      t.forma,
+      sql`coalesce(${t.nombreComercial}, '')`,
+    ),
+  ],
+);
+
+export const estadoReceta = pgEnum("estado_receta", ["BORRADOR", "EMITIDA", "ANULADA"]);
+
+/**
+ * Receta. Al emitirse queda inmutable (sello SHA-256); solo puede anularse con
+ * motivo. El número es correlativo (secuencia receta_numero_seq).
+ */
+export const receta = pgTable(
+  "receta",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    numero: bigint("numero", { mode: "number" }),
+    pacienteId: uuid("paciente_id")
+      .notNull()
+      .references(() => paciente.id),
+    atencionId: uuid("atencion_id").references(() => atencion.id),
+    profesionalId: uuid("profesional_id")
+      .notNull()
+      .references(() => usuario.id),
+    estado: estadoReceta("estado").notNull().default("BORRADOR"),
+    indicacionesGenerales: text("indicaciones_generales"),
+    /** Avisos de alergia aceptados por el profesional al emitir (con su justificación). */
+    alergiasConfirmadas: jsonb("alergias_confirmadas"),
+    emitidaEn: timestamp("emitida_en", { withTimezone: true }),
+    nombreProfesional: text("nombre_profesional"),
+    colegiatura: text("colegiatura"),
+    selloHash: text("sello_hash"),
+    anuladaEn: timestamp("anulada_en", { withTimezone: true }),
+    anuladaPor: uuid("anulada_por").references(() => usuario.id),
+    motivoAnulacion: text("motivo_anulacion"),
+    ...tiempos,
+  },
+  (t) => [
+    index("receta_paciente_idx").on(t.pacienteId, t.creadoEn),
+    uniqueIndex("receta_numero_uq").on(t.numero),
+    check(
+      "receta_emitida_completa",
+      sql`${t.estado} = 'BORRADOR' OR (${t.numero} IS NOT NULL AND ${t.emitidaEn} IS NOT NULL AND ${t.selloHash} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export const recetaLinea = pgTable(
+  "receta_linea",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    recetaId: uuid("receta_id")
+      .notNull()
+      .references(() => receta.id),
+    orden: integer("orden").notNull(),
+    medicamentoId: uuid("medicamento_id").references(() => medicamento.id),
+    /** Texto del medicamento tal como se imprime (DCI + concentración + forma). */
+    medicamentoTexto: text("medicamento_texto").notNull(),
+    dosis: text("dosis").notNull(),
+    frecuencia: text("frecuencia").notNull(),
+    via: text("via"),
+    duracion: text("duracion").notNull(),
+    cantidad: text("cantidad"),
+    indicaciones: text("indicaciones"),
+  },
+  (t) => [index("receta_linea_receta_idx").on(t.recetaId, t.orden)],
+);
+
+/** Plantilla de receta del profesional (líneas en JSON). */
+export const recetaPlantilla = pgTable("receta_plantilla", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  profesionalId: uuid("profesional_id")
+    .notNull()
+    .references(() => usuario.id),
+  nombre: text("nombre").notNull(),
+  lineas: jsonb("lineas").notNull(),
+  indicacionesGenerales: text("indicaciones_generales"),
+  activa: boolean("activa").notNull().default(true),
+  ...tiempos,
+});
+
+// ---------------------------------------------------------------------------
+// Fase 2 · Estudios
+// ---------------------------------------------------------------------------
+
+export const tipoEstudio = pgEnum("tipo_estudio", [
+  "LABORATORIO",
+  "IMAGEN",
+  "ANATOMIA_PATOLOGICA",
+  "OTRO",
+]);
+export const estadoEstudio = pgEnum("estado_estudio", ["SOLICITADO", "RESULTADO", "ANULADO"]);
+
+/** Estudio (laboratorio, imagen, anatomía patológica). Archivos ilimitados como adjuntos. */
+export const estudio = pgTable(
+  "estudio",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pacienteId: uuid("paciente_id")
+      .notNull()
+      .references(() => paciente.id),
+    atencionId: uuid("atencion_id").references(() => atencion.id),
+    profesionalId: uuid("profesional_id")
+      .notNull()
+      .references(() => usuario.id),
+    tipo: tipoEstudio("tipo").notNull(),
+    /** Examen solicitado. */
+    descripcion: text("descripcion").notNull(),
+    /** Justificación clínica / datos para el laboratorio. */
+    indicacion: text("indicacion"),
+    estado: estadoEstudio("estado").notNull().default("SOLICITADO"),
+    fechaSolicitud: timestamp("fecha_solicitud", { withTimezone: true }).notNull().defaultNow(),
+    fechaResultado: date("fecha_resultado"),
+    /** Centro o laboratorio que lo realiza. */
+    responsable: text("responsable"),
+    informe: text("informe"),
+    resultadoPor: uuid("resultado_por").references(() => usuario.id),
+    motivoAnulacion: text("motivo_anulacion"),
+    ...tiempos,
+  },
+  (t) => [
+    index("estudio_paciente_idx").on(t.pacienteId, t.fechaSolicitud),
+    index("estudio_estado_idx").on(t.estado),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Fase 2 · Documentos y consentimientos
+// ---------------------------------------------------------------------------
+
+export const tipoDocumentoClinico = pgEnum("tipo_documento_clinico", [
+  "JUSTIFICANTE",
+  "DESCANSO_MEDICO",
+  "INFORME_MEDICO",
+  "CONSTANCIA",
+  "ALTA",
+  "CONSENTIMIENTO",
+]);
+
+/**
+ * Plantilla de documento, versionada: no se edita, se crea una versión nueva.
+ * El cuerpo usa marcadores {{paciente.nombre}}, {{hoy}}, {{campo.dias}}…
+ */
+export const plantillaDocumento = pgTable(
+  "plantilla_documento",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tipo: tipoDocumentoClinico("tipo").notNull(),
+    nombre: text("nombre").notNull(),
+    version: integer("version").notNull(),
+    titulo: text("titulo").notNull(),
+    cuerpo: text("cuerpo").notNull(),
+    activa: boolean("activa").notNull().default(true),
+    creadoPor: uuid("creado_por").references(() => usuario.id),
+    creadoEn: timestamp("creado_en", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("plantilla_documento_uq").on(t.tipo, t.nombre, t.version)],
+);
+
+/** Documento emitido: texto final sellado. Inmutable; solo se anula con motivo. */
+export const documento = pgTable(
+  "documento",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pacienteId: uuid("paciente_id")
+      .notNull()
+      .references(() => paciente.id),
+    atencionId: uuid("atencion_id").references(() => atencion.id),
+    tipo: tipoDocumentoClinico("tipo").notNull(),
+    plantillaId: uuid("plantilla_id").references(() => plantillaDocumento.id),
+    plantillaVersion: integer("plantilla_version"),
+    titulo: text("titulo").notNull(),
+    cuerpo: text("cuerpo").notNull(),
+    emitidoPor: uuid("emitido_por")
+      .notNull()
+      .references(() => usuario.id),
+    nombreProfesional: text("nombre_profesional").notNull(),
+    colegiatura: text("colegiatura"),
+    emitidoEn: timestamp("emitido_en", { withTimezone: true }).notNull().defaultNow(),
+    selloHash: text("sello_hash").notNull(),
+    anuladoEn: timestamp("anulado_en", { withTimezone: true }),
+    anuladoPor: uuid("anulado_por").references(() => usuario.id),
+    motivoAnulacion: text("motivo_anulacion"),
+  },
+  (t) => [index("documento_paciente_idx").on(t.pacienteId, t.emitidoEn)],
+);
+
+export const estadoConsentimiento = pgEnum("estado_consentimiento", [
+  "PENDIENTE_FIRMA",
+  "FIRMADO",
+  "REVOCADO",
+]);
+
+/**
+ * Consentimiento informado: se genera el documento, se imprime, lo firma el
+ * paciente o su representante y se carga escaneado (no es firma digital).
+ */
+export const consentimiento = pgTable(
+  "consentimiento",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    pacienteId: uuid("paciente_id")
+      .notNull()
+      .references(() => paciente.id),
+    atencionId: uuid("atencion_id").references(() => atencion.id),
+    documentoId: uuid("documento_id")
+      .notNull()
+      .references(() => documento.id),
+    procedimiento: text("procedimiento").notNull(),
+    riesgos: text("riesgos").notNull(),
+    alternativas: text("alternativas"),
+    /** Quién firma: el paciente o su representante. */
+    firmante: text("firmante").notNull(),
+    firmanteDocumento: text("firmante_documento"),
+    parentesco: text("parentesco"),
+    estado: estadoConsentimiento("estado").notNull().default("PENDIENTE_FIRMA"),
+    firmadoEn: timestamp("firmado_en", { withTimezone: true }),
+    registradoPor: uuid("registrado_por").references(() => usuario.id),
+    revocadoEn: timestamp("revocado_en", { withTimezone: true }),
+    motivoRevocacion: text("motivo_revocacion"),
+    creadoPor: uuid("creado_por")
+      .notNull()
+      .references(() => usuario.id),
+    ...tiempos,
+  },
+  (t) => [index("consentimiento_paciente_idx").on(t.pacienteId, t.creadoEn)],
 );

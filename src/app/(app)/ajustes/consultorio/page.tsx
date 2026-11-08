@@ -29,6 +29,12 @@ export default async function ConsultorioPage() {
             prefijoNhc: c?.prefijoNhc ?? "",
             retencionAnios: c?.retencionAnios ?? 20,
             asistenteVeClinico: c?.asistenteVeClinico ?? false,
+            duracionCitaMinutos: c?.duracionCitaMinutos ?? 20,
+            agendaHoraInicio: c?.agendaHoraInicio ?? "08:00",
+            agendaHoraFin: c?.agendaHoraFin ?? "20:00",
+            recordatoriosActivos: c?.recordatoriosActivos ?? false,
+            recordatorioHorasAntes: c?.recordatorioHorasAntes ?? 24,
+            firmaDigitalHabilitada: c?.firmaDigitalHabilitada ?? false,
           }}
         />
       </Tarjeta>

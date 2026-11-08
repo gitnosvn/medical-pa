@@ -16,14 +16,21 @@ export function POST(req: Request) {
     const archivo = fd.get("archivo");
     const pacienteId = String(fd.get("pacienteId") ?? "");
     const atencionId = String(fd.get("atencionId") ?? "");
+    const estudioId = String(fd.get("estudioId") ?? "");
+    const consentimientoId = String(fd.get("consentimientoId") ?? "");
     const categoria = fd.get("categoria") === "ADMINISTRATIVO" ? "ADMINISTRATIVO" : "CLINICO";
     if (!(archivo instanceof File)) throw new ErrorValidacion("Falta el archivo.");
-    if (!UUID.test(pacienteId) || (atencionId && !UUID.test(atencionId))) {
+    if (
+      !UUID.test(pacienteId) ||
+      [atencionId, estudioId, consentimientoId].some((x) => x && !UUID.test(x))
+    ) {
       throw new ErrorValidacion("Identificadores no válidos.");
     }
     const id = await subirAdjunto(ctx, {
       pacienteId,
       atencionId: atencionId || null,
+      estudioId: estudioId || null,
+      consentimientoId: consentimientoId || null,
       categoria,
       descripcion: String(fd.get("descripcion") ?? ""),
       nombre: archivo.name,

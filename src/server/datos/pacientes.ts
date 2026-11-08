@@ -78,9 +78,33 @@ export const pacienteEsquema = z
       .transform((v) => v || null)
       .nullish(),
     seguro: textoOpc,
+    /** Canal de recordatorios y consentimiento explícito del paciente. */
+    recordatorioCanal: z.enum(["NINGUNO", "EMAIL", "WHATSAPP"]).optional().default("NINGUNO"),
+    recordatorioConsentimiento: z.boolean().optional().default(false),
     responsable: responsableEsquema.optional(),
   })
   .superRefine((p, c) => {
+    if (p.recordatorioCanal !== "NINGUNO" && !p.recordatorioConsentimiento) {
+      c.addIssue({
+        code: "custom",
+        path: ["recordatorioConsentimiento"],
+        message: "Marca el consentimiento del paciente o elige «Ninguno»",
+      });
+    }
+    if (p.recordatorioCanal === "EMAIL" && !p.email) {
+      c.addIssue({
+        code: "custom",
+        path: ["email"],
+        message: "Indica el correo para los recordatorios",
+      });
+    }
+    if (p.recordatorioCanal === "WHATSAPP" && !p.telefono) {
+      c.addIssue({
+        code: "custom",
+        path: ["telefono"],
+        message: "Indica el teléfono para los recordatorios",
+      });
+    }
     if (p.fechaNac > hoyISO()) {
       c.addIssue({
         code: "custom",
@@ -203,6 +227,8 @@ export async function crearPaciente(ctx: Contexto, entrada: unknown): Promise<st
         grupoSanguineo: p.grupoSanguineo ?? null,
         factorRh: p.factorRh ?? null,
         seguro: p.seguro ?? null,
+        recordatorioCanal: p.recordatorioCanal,
+        recordatorioConsentidoEn: p.recordatorioCanal !== "NINGUNO" ? new Date() : null,
       })
       .returning({ id: paciente.id });
     if (p.responsable) {
@@ -250,6 +276,12 @@ export async function actualizarPaciente(
   for (const k of CAMPOS_EDITABLES) {
     const nuevo = (p as Record<string, unknown>)[k] ?? null;
     if ((actual as Record<string, unknown>)[k] !== nuevo) cambios[k] = nuevo;
+  }
+  // Recordatorios: la fecha de consentimiento se conserva mientras siga vigente.
+  if (p.recordatorioCanal !== actual.recordatorioCanal) {
+    cambios.recordatorioCanal = p.recordatorioCanal;
+    cambios.recordatorioConsentidoEn =
+      p.recordatorioCanal === "NINGUNO" ? null : (actual.recordatorioConsentidoEn ?? new Date());
   }
   // Documento: se puede completar un provisional o corregir el número.
   if (

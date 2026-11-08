@@ -107,6 +107,33 @@ services:
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
 
+  # Recordatorios de cita (correo / WhatsApp). Sin credenciales, los canales
+  # quedan desactivados y los recordatorios se registran como OMITIDO.
+  tareas:
+    build: { context: ., target: tools }
+    restart: unless-stopped
+    command: ["npx", "tsx", "scripts/tareas/recordatorios.ts"]
+    depends_on:
+      init: { condition: service_completed_successfully }
+    environment:
+      DATABASE_URL: postgres://clinico_app:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB}
+      RECORDATORIOS_INTERVALO_MIN: ${RECORDATORIOS_INTERVALO_MIN:-5}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      WHATSAPP_API_URL: ${WHATSAPP_API_URL:-}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_PHONE_ID: ${WHATSAPP_PHONE_ID:-}
+      WHATSAPP_PLANTILLA: ${WHATSAPP_PLANTILLA:-recordatorio_cita}
+      WHATSAPP_IDIOMA: ${WHATSAPP_IDIOMA:-es}
+      TZ: America/Lima
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
   caddy:
     image: caddy:2.11.9-alpine
     restart: unless-stopped

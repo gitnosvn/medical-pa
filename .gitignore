@@ -28,3 +28,6 @@ Thumbs.db
 
 # sesiones y datos generados por las pruebas e2e
 tests/e2e/.auth/
+
+# Utilidades solo de desarrollo, nunca se versionan
+*.local.ts

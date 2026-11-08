@@ -21,6 +21,12 @@ interface Config {
   prefijoNhc: string;
   retencionAnios: number;
   asistenteVeClinico: boolean;
+  duracionCitaMinutos: number;
+  agendaHoraInicio: string;
+  agendaHoraFin: string;
+  recordatoriosActivos: boolean;
+  recordatorioHorasAntes: number;
+  firmaDigitalHabilitada: boolean;
 }
 
 export function FormConfiguracion({ inicial }: { inicial: Config }) {
@@ -100,6 +106,56 @@ export function FormConfiguracion({ inicial }: { inicial: Config }) {
           ayuda="Desactivado por defecto: el Asistente solo ve identidad, alergias y riesgos."
           className="md:col-span-2"
         />
+      </Seccion>
+      <Seccion titulo="Agenda">
+        <Campo
+          etiqueta="Duración por defecto de una cita (minutos)"
+          name="duracionCitaMinutos"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          defaultValue={String(inicial.duracionCitaMinutos)}
+          error={e.duracionCitaMinutos}
+          className="md:col-span-2"
+        />
+        <Campo
+          etiqueta="Inicio de la jornada"
+          name="agendaHoraInicio"
+          tipo="hora"
+          defaultValue={inicial.agendaHoraInicio}
+          error={e.agendaHoraInicio}
+        />
+        <Campo
+          etiqueta="Fin de la jornada"
+          name="agendaHoraFin"
+          tipo="hora"
+          defaultValue={inicial.agendaHoraFin}
+          error={e.agendaHoraFin}
+        />
+      </Seccion>
+      <Seccion titulo="Recordatorios de cita">
+        <Casilla
+          etiqueta="Enviar recordatorios"
+          name="recordatoriosActivos"
+          defaultChecked={inicial.recordatoriosActivos}
+          ayuda="Solo a pacientes que dieron su consentimiento. El mensaje lleva fecha, hora y consultorio, nunca datos clínicos. Los canales (correo, WhatsApp) se activan con sus credenciales en .env."
+          className="md:col-span-2"
+        />
+        <Campo
+          etiqueta="Horas de anticipación"
+          name="recordatorioHorasAntes"
+          inputMode="numeric"
+          pattern="[0-9]*"
+          defaultValue={String(inicial.recordatorioHorasAntes)}
+          error={e.recordatorioHorasAntes}
+        />
+      </Seccion>
+      <Seccion titulo="Firma digital">
+        <p className="text-texto-suave md:col-span-2">
+          {inicial.firmaDigitalHabilitada ? "Habilitada." : "Desactivada."} La firma de atenciones,
+          recetas y documentos es un sello de integridad (SHA-256) con los datos del profesional,{" "}
+          <strong>no una firma digital</strong> (Ley 27269). Integrar un certificado acreditado
+          queda pendiente de validación legal (docs/pendientes-legales.md, punto 2).
+        </p>
       </Seccion>
       <div className="flex justify-end">
         <BotonEnviar className="w-full md:w-auto">Guardar configuración</BotonEnviar>

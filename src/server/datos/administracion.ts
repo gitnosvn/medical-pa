@@ -435,6 +435,11 @@ export const configuracionEsquema = z.object({
     .regex(/^[A-Za-z0-9-]*$/, "Solo letras, números y guion"),
   retencionAnios: z.coerce.number().int().min(20, "Mínimo 20 años"),
   asistenteVeClinico: z.boolean(),
+  duracionCitaMinutos: z.coerce.number().int().min(5, "Mínimo 5").max(240, "Máximo 240"),
+  agendaHoraInicio: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Hora no válida"),
+  agendaHoraFin: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Hora no válida"),
+  recordatoriosActivos: z.boolean(),
+  recordatorioHorasAntes: z.coerce.number().int().min(1, "Mínimo 1").max(168, "Máximo 168"),
 });
 
 export async function obtenerConfiguracion(db: Db) {

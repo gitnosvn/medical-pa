@@ -4,6 +4,11 @@ import {
   adjunto,
   atencion,
   cie10,
+  cita,
+  consentimiento,
+  documento,
+  estudio,
+  receta,
   diagnostico,
   paciente,
   usuario,
@@ -376,8 +381,24 @@ export async function descartarBorrador(
   const fila = await borradorPropio(ctx, id, "ATENCION_DESCARTAR");
   if (motivo.trim().length < 5)
     throw new ErrorValidacion("Indica el motivo.", { motivo: "Motivo obligatorio" });
+  const [emitidos] = await ctx.db.execute<{ n: number }>(sql`
+    SELECT (SELECT count(*) FROM ${receta} WHERE ${receta.atencionId} = ${id} AND ${receta.estado} <> 'BORRADOR')
+         + (SELECT count(*) FROM ${documento} WHERE ${documento.atencionId} = ${id})
+         + (SELECT count(*) FROM ${consentimiento} WHERE ${consentimiento.atencionId} = ${id}) AS n`);
+  if (Number(emitidos?.n ?? 0) > 0) {
+    throw new ErrorValidacion(
+      "El borrador tiene recetas o documentos emitidos: fírmalo en lugar de descartarlo.",
+    );
+  }
   await ctx.db.transaction(async (tx) => {
     await tx.update(adjunto).set({ atencionId: null }).where(eq(adjunto.atencionId, id));
+    await tx.update(estudio).set({ atencionId: null }).where(eq(estudio.atencionId, id));
+    await tx.update(receta).set({ atencionId: null }).where(eq(receta.atencionId, id));
+    // La cita vuelve a «en espera»: el paciente sigue en el consultorio.
+    await tx
+      .update(cita)
+      .set({ atencionId: null, estado: "EN_ESPERA", actualizadoEn: sql`now()` })
+      .where(eq(cita.atencionId, id));
     await tx.delete(diagnostico).where(eq(diagnostico.atencionId, id));
     await tx.delete(atencion).where(eq(atencion.id, id));
   });
@@ -474,6 +495,11 @@ export async function firmarAtencion(ctx: Contexto, id: string): Promise<void> {
       motivo: "Firma original",
       selloHash: hash,
     });
+    // La cita asociada (si la hay) queda atendida.
+    await tx
+      .update(cita)
+      .set({ estado: "ATENDIDA", actualizadoEn: sql`now()` })
+      .where(and(eq(cita.atencionId, id), eq(cita.estado, "EN_ATENCION")));
   });
   await auditarCtx(ctx, {
     accion: "ATENCION_FIRMAR",

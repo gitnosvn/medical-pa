@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { accionCerrarSesion } from "@/app/login/acciones";
+import { borrarTodosLosBorradores } from "@/lib/borrador-local";
 import { IconoAjustes, IconoBuscar, IconoCerrar, IconoMas } from "@/components/ui/iconos";
 import { BusquedaGlobal } from "./busqueda-global";
 import { AREAS, ATAJOS, areaActiva } from "./navegacion";
@@ -47,7 +48,7 @@ export function AppShell({
     const reiniciar = () => {
       clearTimeout(temporizador);
       temporizador = setTimeout(
-        () => void accionCerrarSesion("inactividad"),
+        () => void borrarTodosLosBorradores().finally(() => accionCerrarSesion("inactividad")),
         inactividadMinutos * 60_000,
       );
     };
@@ -263,7 +264,10 @@ export function AppShell({
                     Atajos de teclado
                   </button>
                   <form
-                    action={() => accionCerrarSesion("usuario")}
+                    action={async () => {
+                      await borrarTodosLosBorradores();
+                      await accionCerrarSesion("usuario");
+                    }}
                     className="mt-1 border-t border-borde pt-1"
                   >
                     <button type="submit" className={`${enlaceLateral(false)} w-full text-peligro`}>

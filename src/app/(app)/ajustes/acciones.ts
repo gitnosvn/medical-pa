@@ -123,6 +123,7 @@ export async function accionGuardarConfiguracion(
 ): Promise<EstadoAccion> {
   const datos = formAObjeto(fd);
   datos.asistenteVeClinico = datos.asistenteVeClinico === true;
+  datos.recordatoriosActivos = datos.recordatoriosActivos === true;
   return ejecutar(async () => {
     const ctx = await exigirContexto();
     await guardarConfiguracion(ctx, datos);

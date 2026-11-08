@@ -3,10 +3,14 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertasPaciente } from "@/components/clinico/alertas";
 import { Insignia, Tarjeta } from "@/components/ui/basicos";
+import { PanelDocumentos, PanelEstudios, PanelRecetas } from "@/components/clinico/paneles";
+import { EnlaceBoton } from "@/components/ui/boton";
 import { Confirmar } from "@/components/ui/confirmar";
+import { EnlacePdf } from "@/components/ui/enlace-pdf";
 import { IconoVolver } from "@/components/ui/iconos";
 import { fechaCorta, fechaHora } from "@/lib/formato";
-import { exigirContexto } from "@/server/auth/sesion-next";
+import { exigirContexto, leerCookie, nombreCookie } from "@/server/auth/sesion-next";
+import { firmar, sha256 } from "@/server/cripto";
 import { ErrorNoEncontrado, puede } from "@/server/contexto";
 import {
   ETIQUETA_TIPO_DX,
@@ -39,6 +43,9 @@ export default async function AtencionPage({ params }: { params: Promise<{ id: s
   const autor = at.profesionalId === ctx.usuario.id;
   const editable = at.estado === "BORRADOR" && autor && puede(ctx, "clinico.escribir");
   const puedeFirmar = puede(ctx, "atencion.firmar") && !!ctx.usuario.colegiatura;
+  // Clave del borrador sin conexión: derivada de la sesión actual (DEC-013).
+  const token = (await leerCookie(nombreCookie())) ?? "";
+  const claveLocal = firmar(`borrador:${sha256(token)}:${ctx.usuario.id}`);
   const panelAntecedentes = (
     <ul className="flex flex-col gap-1 text-sm">
       {antecedentes.length ? (
@@ -96,6 +103,7 @@ export default async function AtencionPage({ params }: { params: Promise<{ id: s
                 contenido={at.contenido}
                 diagnosticos={at.contenido.diagnosticos}
                 puedeFirmar={puedeFirmar}
+                claveLocal={claveLocal}
               />
               <Tarjeta titulo="Adjuntar a esta atención">
                 <SubirAdjunto pacienteId={at.pacienteId} atencionId={at.id} puedeClinico />
@@ -165,6 +173,29 @@ export default async function AtencionPage({ params }: { params: Promise<{ id: s
               ) : null}
             </>
           )}
+
+          <section
+            aria-label="Recetas, estudios y documentos de la atención"
+            className="flex flex-col gap-4"
+          >
+            <div className="flex flex-wrap gap-2">
+              <EnlacePdf tipo="atencion" id={at.id}>
+                Imprimir atención
+              </EnlacePdf>
+              {puede(ctx, "agenda.gestionar") ? (
+                <EnlaceBoton
+                  variante="secundario"
+                  href={`/agenda/nueva?paciente=${at.pacienteId}${at.contenido.proximaCita ? `&fecha=${at.contenido.proximaCita}` : ""}`}
+                  data-testid="dar-proxima-cita"
+                >
+                  {at.contenido.proximaCita ? "Agendar próxima cita" : "Dar cita"}
+                </EnlaceBoton>
+              ) : null}
+            </div>
+            <PanelRecetas pacienteId={at.pacienteId} atencionId={at.id} />
+            <PanelEstudios pacienteId={at.pacienteId} atencionId={at.id} />
+            <PanelDocumentos pacienteId={at.pacienteId} atencionId={at.id} />
+          </section>
         </div>
 
         <aside

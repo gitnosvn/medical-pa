@@ -15,8 +15,17 @@ export interface Credencial {
 /** Datos creados por la preparación (todos ficticios). */
 export interface DatosE2E {
   usuarios: Record<string, Credencial>;
-  pacientes: { adulto: string; menor: string; asistente: string };
+  pacientes: { adulto: string; menor: string; asistente: string; otro: string };
   atenciones: { firmada: string; borrador: string };
+  fase2: {
+    citaHoy: string;
+    citaManana: string;
+    recetaEmitida: string;
+    recetaBorrador: string;
+    estudio: string;
+    documento: string;
+    documentoConsentimiento: string;
+  };
 }
 
 export function datos(): DatosE2E {

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useId, useRef, useState, useTransition } from "
 import { Boton } from "@/components/ui/boton";
 import { Campo } from "@/components/ui/campo";
 import { AreaTexto, AvisoFormulario, Selector } from "@/components/ui/formulario";
+import { borrarBorradorLocal, guardarBorradorLocal, leerBorradorLocal } from "@/lib/borrador-local";
 import { formAObjeto } from "@/lib/formulario";
 import type { ContenidoFirmado, DiagnosticoVista } from "@/server/datos/atenciones";
 import {
@@ -286,7 +287,7 @@ function ListaDx({
 }
 
 type EstadoGuardado = {
-  tipo: "inactivo" | "pendiente" | "guardando" | "guardado" | "error";
+  tipo: "inactivo" | "pendiente" | "guardando" | "guardado" | "error" | "local";
   texto?: string;
 };
 
@@ -296,11 +297,14 @@ export function EditorBorrador({
   contenido,
   diagnosticos,
   puedeFirmar,
+  claveLocal,
 }: {
   atencionId: string;
   contenido: ContenidoFirmado;
   diagnosticos: DiagnosticoVista[];
   puedeFirmar: boolean;
+  /** Clave derivada de la sesión para el borrador cifrado sin conexión (DEC-013). */
+  claveLocal: string;
 }) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
@@ -310,13 +314,47 @@ export function EditorBorrador({
   const [errores, setErrores] = useState<{ error?: string; campos?: Record<string, string> }>({});
   const [firmando, iniciarFirma] = useTransition();
   const dlgFirma = useRef<HTMLDialogElement>(null);
+  const [recuperable, setRecuperable] = useState<{
+    entradas: [string, string][];
+    guardadoEn: string;
+  } | null>(null);
+
+  /** Sin conexión: guarda el formulario cifrado en el dispositivo. */
+  const guardarLocal = useCallback(async () => {
+    if (!form.current) return;
+    const entradas = [...new FormData(form.current).entries()].filter(
+      (e): e is [string, string] => typeof e[1] === "string",
+    );
+    try {
+      await guardarBorradorLocal(claveLocal, atencionId, { entradas });
+      setGuardado({
+        tipo: "local",
+        texto: "Sin conexión · guardado cifrado en este dispositivo; se enviará al reconectar",
+      });
+    } catch {
+      setGuardado({ tipo: "error", texto: "Sin conexión y sin almacenamiento local disponible" });
+    }
+  }, [atencionId, claveLocal]);
 
   const guardar = useCallback(async (): Promise<boolean> => {
     clearTimeout(temporizador.current);
     if (!form.current) return false;
     sucio.current = false;
     setGuardado({ tipo: "guardando" });
-    const r = await accionGuardarBorrador(atencionId, formAObjeto(new FormData(form.current)));
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      sucio.current = true;
+      await guardarLocal();
+      return false;
+    }
+    let r: Awaited<ReturnType<typeof accionGuardarBorrador>>;
+    try {
+      r = await accionGuardarBorrador(atencionId, formAObjeto(new FormData(form.current)));
+    } catch {
+      // Fallo de red: el borrador queda cifrado en el dispositivo.
+      sucio.current = true;
+      await guardarLocal();
+      return false;
+    }
     if (r.error) {
       sucio.current = true;
       setGuardado({ tipo: "error", texto: r.error });
@@ -324,6 +362,7 @@ export function EditorBorrador({
       return false;
     }
     setErrores({});
+    void borrarBorradorLocal(atencionId).catch(() => {});
     const hora = r.guardadoEn
       ? new Date(r.guardadoEn).toLocaleTimeString("es-PE", {
           timeZone: "America/Lima",
@@ -334,7 +373,42 @@ export function EditorBorrador({
       : "";
     setGuardado({ tipo: "guardado", texto: `Guardado en el servidor ${hora}` });
     return true;
-  }, [atencionId]);
+  }, [atencionId, guardarLocal]);
+
+  // Al recuperar la conexión se envía lo pendiente.
+  useEffect(() => {
+    const enLinea = () => {
+      if (sucio.current) void guardar();
+    };
+    window.addEventListener("online", enLinea);
+    return () => window.removeEventListener("online", enLinea);
+  }, [guardar]);
+
+  // ¿Quedó un borrador local de una interrupción anterior (misma sesión)?
+  useEffect(() => {
+    let vivo = true;
+    leerBorradorLocal(claveLocal, atencionId)
+      .then((b) => {
+        const entradas = b?.contenido.entradas as [string, string][] | undefined;
+        if (vivo && b && Array.isArray(entradas))
+          setRecuperable({ entradas, guardadoEn: b.guardadoEn });
+      })
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, [atencionId, claveLocal]);
+
+  const recuperar = () => {
+    if (!form.current || !recuperable) return;
+    for (const [k, v] of recuperable.entradas) {
+      const campo = form.current.elements.namedItem(k);
+      if (campo && "value" in campo) (campo as unknown as HTMLInputElement).value = v;
+    }
+    setRecuperable(null);
+    sucio.current = true;
+    void guardar();
+  };
 
   const programar = useCallback(() => {
     sucio.current = true;
@@ -379,6 +453,31 @@ export function EditorBorrador({
 
   return (
     <div className="flex flex-col gap-6">
+      {recuperable ? (
+        <div
+          role="alert"
+          className="flex flex-col gap-2 rounded-lg border-2 border-aviso bg-aviso-suave p-3"
+          data-testid="borrador-local"
+        >
+          <p className="font-semibold text-aviso">
+            Hay cambios guardados en este dispositivo sin enviar (
+            {new Date(recuperable.guardadoEn).toLocaleString("es-PE", { timeZone: "America/Lima" })}
+            ).
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Boton onClick={recuperar}>Recuperar y enviar</Boton>
+            <Boton
+              variante="secundario"
+              onClick={() => {
+                void borrarBorradorLocal(atencionId);
+                setRecuperable(null);
+              }}
+            >
+              Descartar
+            </Boton>
+          </div>
+        </div>
+      ) : null}
       <form
         ref={form}
         aria-label="Atención clínica"

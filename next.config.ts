@@ -7,7 +7,7 @@ import type { NextConfig } from "next";
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
-  { key: "Referrer-Policy", value: "no-referrer" },
+  { key: "Referrer-Policy", value: "same-origin" },
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   { key: "Cross-Origin-Resource-Policy", value: "same-origin" },
   {
@@ -20,13 +20,13 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   // Solo en `next dev`: permite abrir el servidor de desarrollo por un túnel de Cloudflare.
-  allowedDevOrigins: ["*.trycloudflare.com"],
+  allowedDevOrigins: ["*.trycloudflare.com", "192.168.18.128"],
   // Imagen Docker: salida autónoma. Local/e2e: `next start` normal.
   output: process.env.BUILD_STANDALONE === "1" ? "standalone" : undefined,
   poweredByHeader: false,
   reactStrictMode: true,
   typedRoutes: true,
-  serverExternalPackages: ["postgres"],
+  serverExternalPackages: ["postgres", "pdfmake", "nodemailer"],
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

@@ -19,6 +19,17 @@ export const PERMISOS = [
   "usuarios.gestionar",
   "config.gestionar",
   "incidentes.gestionar",
+  // Fase 2
+  "agenda.leer", // citas y lista de espera (sin datos clínicos)
+  "agenda.gestionar", // crear, mover, cancelar citas; lista de espera
+  "receta.emitir", // recetas (requiere colegiatura)
+  "estudio.solicitar",
+  "estudio.resultado", // registrar el resultado de un estudio
+  "documento.emitir", // documentos clínicos y consentimientos
+  "documento.administrativo", // justificante de asistencia (sin datos clínicos)
+  "consentimiento.registrar", // registrar la firma (carga del escaneado)
+  "medicamentos.gestionar",
+  "plantillas.gestionar",
 ] as const;
 
 export type Permiso = (typeof PERMISOS)[number];
@@ -35,6 +46,16 @@ const POR_ROL: Record<Rol, Permiso[]> = {
     "adjunto.subir",
     "adjunto.retirar",
     "paciente.exportar",
+    "agenda.leer",
+    "agenda.gestionar",
+    "receta.emitir",
+    "estudio.solicitar",
+    "estudio.resultado",
+    "documento.emitir",
+    "documento.administrativo",
+    "consentimiento.registrar",
+    "medicamentos.gestionar",
+    "plantillas.gestionar",
   ],
   ASISTENTE: [
     "paciente.leer",
@@ -42,8 +63,18 @@ const POR_ROL: Record<Rol, Permiso[]> = {
     "alertas.leer",
     "alertas.escribir",
     "adjunto.subir",
+    "agenda.leer",
+    "agenda.gestionar",
+    "documento.administrativo",
+    "consentimiento.registrar",
   ],
-  ADMIN: ["auditoria.leer", "usuarios.gestionar", "config.gestionar", "incidentes.gestionar"],
+  ADMIN: [
+    "auditoria.leer",
+    "usuarios.gestionar",
+    "config.gestionar",
+    "incidentes.gestionar",
+    "medicamentos.gestionar",
+  ],
 };
 
 export interface OpcionesPermisos {

@@ -31,6 +31,18 @@ export default async function AjustesPage() {
       texto: "Accesos, lecturas de historias, cambios y exportaciones; verificación de integridad.",
     },
     {
+      permiso: "medicamentos.gestionar",
+      href: "/ajustes/medicamentos",
+      titulo: "Medicamentos",
+      texto: "Catálogo propio para las recetas (alta y desactivación; importación por CSV).",
+    },
+    {
+      permiso: "plantillas.gestionar",
+      href: "/ajustes/plantillas",
+      titulo: "Plantillas de documentos",
+      texto: "Justificantes, descansos, informes y consentimientos (versionadas).",
+    },
+    {
       permiso: "incidentes.gestionar",
       href: "/ajustes/incidentes",
       titulo: "Incidentes de seguridad",

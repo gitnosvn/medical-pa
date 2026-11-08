@@ -46,6 +46,15 @@ Medidas:
 2. El archivo `.env` no entra en git ni en las copias. Sus permisos deben ser 600.
 3. No cambies `DATA_ENCRYPTION_KEY` sin un procedimiento de recifrado. Ese procedimiento no existe todavía y está registrado como pendiente.
 
+## Operación diaria (Fase 2)
+
+- **Hoy** muestra a quién atender (llegó / en atención), las citas por llegar, los pendientes de firma, la lista de espera y los estudios sin resultado.
+- **Agenda**: vistas de día, semana y próximos 30 días. La base impide solapes del mismo profesional. Las citas no se borran: se cancelan con motivo.
+- **Recordatorios**: se activan en **Ajustes › Consultorio**. Además, cada paciente debe dar su consentimiento y elegir el canal en su ficha. Para que salgan, configura en `.env` el correo (`SMTP_*`) o WhatsApp (`WHATSAPP_*`, con una plantilla aprobada de 4 variables: nombre, consultorio, fecha y hora) y reinicia el servicio `tareas`. Sin credenciales, los recordatorios quedan como «Omitido» en la cita.
+- **Medicamentos**: el catálogo incluido es de prueba. Para cargar uno real: `npm run medicamentos:importar -- archivo.csv --fuente "DIGEMID …"` (sin `--aplicar` solo valida). Se gestionan en **Ajustes › Medicamentos**.
+- **Plantillas**: en **Ajustes › Plantillas**. Cada cambio crea una versión nueva; los documentos emitidos conservan la suya.
+- **Impresión**: todos los «Imprimir / PDF» abren un PDF en una pestaña nueva (en iPhone: compartir › imprimir). Cada impresión queda en la auditoría.
+
 ## Copias de seguridad
 
 - **Automáticas:** el servicio `copias` respalda cada día a las `COPIAS_HORA` (hora de Lima). El resultado queda en la auditoría como `COPIA_SEGURIDAD` (OK o ERROR).

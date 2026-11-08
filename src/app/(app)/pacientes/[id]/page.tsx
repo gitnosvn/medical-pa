@@ -21,12 +21,17 @@ import {
   accionRetirarAdjunto,
 } from "../acciones";
 import { FormAntecedente, FormResponsable, SubirAdjunto, VerAdjunto } from "./cliente";
+import { PestanaCitas, PestanaDocumentos, PestanaEstudios, PestanaRecetas } from "./pestanas";
 
 export const metadata: Metadata = { title: "Ficha del paciente" };
 
 const PESTANAS = [
   ["linea", "Línea de tiempo"],
   ["antecedentes", "Antecedentes"],
+  ["citas", "Citas"],
+  ["recetas", "Recetas"],
+  ["estudios", "Estudios"],
+  ["documentos", "Documentos"],
   ["adjuntos", "Adjuntos"],
   ["datos", "Datos"],
 ] as const;
@@ -58,6 +63,10 @@ export default async function FichaPage({
     subir: puede(ctx, "adjunto.subir"),
     retirar: puede(ctx, "adjunto.retirar"),
   };
+  const verClinico = puede(ctx, "clinico.leer");
+  const pestanasVisibles = PESTANAS.filter(
+    ([k]) => (k !== "recetas" && k !== "estudios") || verClinico,
+  ).filter(([k]) => k !== "citas" || puede(ctx, "agenda.leer"));
 
   return (
     <>
@@ -98,14 +107,28 @@ export default async function FichaPage({
               Editar datos
             </EnlaceBoton>
           ) : null}
+          {puede(ctx, "agenda.gestionar") ? (
+            <EnlaceBoton href={`/agenda/nueva?paciente=${p.id}`} variante="secundario">
+              Nueva cita
+            </EnlaceBoton>
+          ) : null}
           {permisos.exportar ? (
-            <a
-              href={`/api/pacientes/${p.id}/exportar`}
-              className={clasesBoton("secundario")}
-              download
-            >
-              Exportar
-            </a>
+            <>
+              <a
+                href={`/api/pacientes/${p.id}/exportar`}
+                className={clasesBoton("secundario")}
+                download
+              >
+                Exportar JSON
+              </a>
+              <a
+                href={`/api/imprimir/paciente/${p.id}?descargar=1`}
+                className={clasesBoton("secundario")}
+                data-testid="exportar-pdf"
+              >
+                Exportar PDF
+              </a>
+            </>
           ) : null}
         </div>
       </header>
@@ -119,7 +142,7 @@ export default async function FichaPage({
             className="-mx-4 mb-4 overflow-x-auto px-4 md:mx-0 md:px-0"
           >
             <ul className="flex min-w-max gap-1 border-b border-borde">
-              {PESTANAS.map(([clave, texto]) => (
+              {pestanasVisibles.map(([clave, texto]) => (
                 <li
                   key={clave}
                   className={clave === "antecedentes" || clave === "datos" ? "lg:hidden" : ""}
@@ -148,6 +171,12 @@ export default async function FichaPage({
             </div>
           ) : null}
           {pestana === "adjuntos" ? <Adjuntos ficha={ficha} permisos={permisos} /> : null}
+          {pestana === "citas" ? <PestanaCitas pacienteId={p.id} /> : null}
+          {pestana === "recetas" && verClinico ? <PestanaRecetas pacienteId={p.id} /> : null}
+          {pestana === "estudios" && verClinico ? <PestanaEstudios pacienteId={p.id} /> : null}
+          {pestana === "documentos" ? (
+            <PestanaDocumentos pacienteId={p.id} menor={ficha.menor} />
+          ) : null}
           {pestana === "datos" ? (
             <div className="lg:hidden">
               <Datos ficha={ficha} permisos={permisos} />

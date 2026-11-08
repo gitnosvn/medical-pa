@@ -39,6 +39,9 @@ export interface ValoresPaciente {
   grupoSanguineo?: string | null;
   factorRh?: string | null;
   seguro?: string | null;
+  recordatorioCanal?: string;
+  recordatorioConsentidoEn?: Date | string | null;
+  recordatorioConsentimiento?: boolean;
 }
 
 export function FormPaciente({
@@ -209,6 +212,26 @@ export function FormPaciente({
           name="domicilio"
           defaultValue={v.domicilio ?? ""}
           className="md:col-span-2"
+        />
+        <Selector
+          etiqueta="Recordatorios de cita"
+          name="recordatorioCanal"
+          defaultValue={v.recordatorioCanal ?? "NINGUNO"}
+          opciones={[
+            ["NINGUNO", "No enviar"],
+            ["EMAIL", "Correo"],
+            ["WHATSAPP", "WhatsApp"],
+          ]}
+          ayuda="Solo fecha, hora y consultorio; nunca datos clínicos."
+        />
+        <Casilla
+          etiqueta="El paciente consiente recibir recordatorios"
+          name="recordatorioConsentimiento"
+          defaultChecked={
+            v.recordatorioConsentimiento ??
+            (!!v.recordatorioConsentidoEn && v.recordatorioCanal !== "NINGUNO")
+          }
+          ayuda={err.recordatorioConsentimiento ?? "Registra la fecha del consentimiento."}
         />
       </Seccion>
 

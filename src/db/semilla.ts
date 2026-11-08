@@ -4,6 +4,8 @@
  * llevan ficticio = true. No contienen ni derivan de datos reales.
  */
 import { sql } from "drizzle-orm";
+import { sembrarMedicamentos } from "./medicamentos";
+import { asegurarPlantillasBase } from "./plantillas";
 import type { Db } from "./client";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -154,6 +156,8 @@ const ANTECEDENTES: {
 ];
 
 /** Carga el CIE-10 de prueba (no es un catálogo oficial; ver docs/pendientes-legales.md). */
+export { sembrarMedicamentos };
+
 export async function sembrarCie10(database: Db): Promise<number> {
   const ruta = join(process.cwd(), "datos-prueba", "cie10-prueba.csv");
   const { filas, informe } = analizarCsv(readFileSync(ruta, "utf8"));
@@ -172,6 +176,8 @@ export async function sembrar(database: Db): Promise<{ pacientes: number; cie10:
     })
     .onConflictDoNothing();
   const cie = await sembrarCie10(database);
+  await sembrarMedicamentos(database);
+  await asegurarPlantillasBase(database);
   const insertados = await database
     .insert(paciente)
     .values(PACIENTES_FICTICIOS)

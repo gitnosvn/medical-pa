@@ -19,6 +19,7 @@ import {
 function datosPaciente(fd: FormData) {
   const o = formAObjeto(fd);
   o.sinDocumento = o.sinDocumento === true;
+  o.recordatorioConsentimiento = o.recordatorioConsentimiento === true;
   const r = o.responsable as Record<string, string> | undefined;
   if (!r || !r.nombre?.trim()) delete o.responsable;
   return o;

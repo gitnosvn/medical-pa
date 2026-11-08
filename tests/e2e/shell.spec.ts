@@ -102,7 +102,8 @@ test.describe("cabeceras de seguridad", () => {
     expect(h["cache-control"]).toContain("no-store");
     expect(h["x-content-type-options"]).toBe("nosniff");
     expect(h["x-frame-options"]).toBe("DENY");
-    expect(h["referrer-policy"]).toBe("no-referrer");
+    // same-origin: nunca se envía la URL (con ids de pacientes) a otros sitios (DEC-039).
+    expect(h["referrer-policy"]).toBe("same-origin");
     expect(h["x-powered-by"]).toBeUndefined();
   });
 

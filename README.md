@@ -51,7 +51,10 @@ Otros comandos:
 | `npm run usuario:crear -- --usuario … --nombre … --roles PROFESIONAL,ADMIN --colegiatura …` | Crea un usuario (contraseña temporal + QR TOTP, mostrados una vez) |
 | `npm run usuario:restablecer -- --usuario … [--nuevo-totp]` | Recuperación desde la terminal: desbloquea, asigna contraseña temporal y cierra sesiones (conserva el TOTP salvo `--nuevo-totp`) |
 | `npm run demo:paciente -- --usuario …` | Crea un paciente ficticio con historia completa (atenciones firmadas, corrección, borrador y adjuntos cifrados). Solo con `APP_DEMO_MODE=true` |
+| `npm run demo:agenda -- --usuario …` | Datos ficticios de la Fase 2: citas de hoy y próximos días, lista de espera, receta, estudio y justificante. Solo con `APP_DEMO_MODE=true` |
 | `npm run cie10:importar -- archivo.csv --fuente "…" [--aplicar]` | Importa el catálogo CIE-10 (sin `--aplicar`: solo valida e informa) |
+| `npm run medicamentos:importar -- archivo.csv --fuente "…" [--aplicar]` | Importa medicamentos al catálogo propio (sin `--aplicar`: solo valida) |
+| `npm run recordatorios:procesar` | Envía una vez los recordatorios vencidos (en Docker lo hace el servicio `tareas` cada 5 min) |
 | `npm run copias:ahora` | Copia de seguridad cifrada inmediata (restic) |
 | `npm run copias:verificar` | Copia + restauración en una base aparte y verificación completa |
 | `npm run copias:listar` | Instantáneas disponibles |
@@ -104,8 +107,8 @@ En cada ruta se comprueban automáticamente estos puntos: que no haya `scrollWid
 | Fase | Contenido                                               | Estado        |
 | ---- | ------------------------------------------------------- | ------------- |
 | 0    | Base del proyecto, Docker, CI local, sistema de diseño   | Completada (2026-11-07, commit e52fec7) |
-| 1    | Acceso seguro, roles, auditoría, núcleo clínico, búsqueda, copias | Completada (2026-11-07), pendiente de confirmación y de la prueba en Safari real |
-| 2    | Hoy, agenda, recetas, estudios, documentos, impresión    | Pendiente     |
+| 1    | Acceso seguro, roles, auditoría, núcleo clínico, búsqueda, copias | Completada (2026-11-08, commit aea2d1b); pendiente la prueba en Safari real |
+| 2    | Hoy, agenda, lista de espera, recordatorios, recetas, medicamentos, estudios, documentos, consentimientos, impresión | Implementada (2026-11-08), pendiente de confirmación y de la prueba en Safari real |
 | 3    | Caja, cobros, presupuestos, aseguradoras, reportes       | Pendiente     |
 | 4    | Cirugía, importador, guías de despliegue y operación     | Pendiente     |
 

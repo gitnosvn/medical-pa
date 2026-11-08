@@ -7,6 +7,17 @@ import {
   firmarAtencion,
   guardarBorrador,
 } from "@/server/datos/atenciones";
+import { sumarDias } from "@/lib/agenda-fechas";
+import { hoyISO } from "@/lib/formato";
+import { agregarEspera, cambiarEstadoCita, crearCita } from "@/server/datos/agenda";
+import {
+  crearConsentimiento,
+  emitirDocumento,
+  plantillasVigentes,
+  prepararDocumento,
+} from "@/server/datos/documentos";
+import { solicitarEstudio } from "@/server/datos/estudios";
+import { crearReceta, emitirReceta, guardarReceta } from "@/server/datos/recetas";
 import { idPaciente, prepararEntorno } from "../integration/entorno";
 import { DIR_AUTH, RUTA_DATOS, estado, iniciarSesion, type DatosE2E } from "./datos";
 
@@ -93,14 +104,106 @@ setup("preparar base, usuarios y sesiones", async ({ browser }) => {
       motivo: "Control de presión arterial",
     });
 
+    // Fase 2: agenda, receta, estudio, documento y consentimiento de ejemplo.
+    const menor = await idPaciente(e.admin, "HC-00007");
+    const otro = await idPaciente(e.admin, "HC-00002");
+    const citaHoy = await crearCita(ctx, {
+      pacienteId: otro,
+      profesionalId: prof!.id,
+      fecha: hoyISO(),
+      hora: "06:00",
+      duracion: 20,
+      motivo: "Control",
+    });
+    await cambiarEstadoCita(ctx, citaHoy, "EN_ESPERA");
+    const citaManana = await crearCita(ctx, {
+      pacienteId: adulto,
+      profesionalId: prof!.id,
+      fecha: sumarDias(hoyISO(), 1),
+      hora: "06:00",
+      duracion: 20,
+      motivo: "Resultados",
+    });
+    await agregarEspera(ctx, { pacienteId: otro, motivo: "Primera consulta", prioridad: "ALTA" });
+    const recetaEmitida = await crearReceta(ctx, { pacienteId: adulto, atencionId: firmada });
+    await guardarReceta(ctx, recetaEmitida, {
+      indicacionesGenerales: "Abundantes líquidos",
+      lineas: [
+        {
+          medicamentoTexto: "Paracetamol 500 mg · Tableta",
+          dosis: "1 tableta",
+          frecuencia: "cada 8 horas",
+          via: "Oral",
+          duracion: "3 días",
+        },
+      ],
+    });
+    await emitirReceta(ctx, recetaEmitida);
+    const recetaBorrador = await crearReceta(ctx, { pacienteId: adulto });
+    await guardarReceta(ctx, recetaBorrador, {
+      lineas: [
+        {
+          medicamentoTexto: "Loratadina 10 mg · Tableta",
+          dosis: "1 tableta",
+          frecuencia: "cada 24 horas",
+          duracion: "7 días",
+        },
+      ],
+    });
+    const estudio = await solicitarEstudio(ctx, {
+      pacienteId: adulto,
+      atencionId: firmada,
+      tipo: "LABORATORIO",
+      descripcion: "Hemograma completo",
+    });
+    const [desc] = await plantillasVigentes(ctx, "DESCANSO_MEDICO");
+    const prep = await prepararDocumento(ctx, {
+      pacienteId: adulto,
+      atencionId: firmada,
+      plantillaId: desc!.id,
+      campos: { dias: "2", desde: hoyISO(), hasta: sumarDias(hoyISO(), 1) },
+    });
+    const documento = await emitirDocumento(ctx, {
+      pacienteId: adulto,
+      atencionId: firmada,
+      plantillaId: desc!.id,
+      titulo: prep.titulo,
+      cuerpo: prep.cuerpo,
+    });
+    const [cons] = await plantillasVigentes(ctx, "CONSENTIMIENTO");
+    const [resp] = await e.admin.$client<{ id: string }[]>`
+      SELECT id FROM responsable WHERE paciente_id = ${menor} LIMIT 1`;
+    const consentimiento = await crearConsentimiento(ctx, {
+      pacienteId: menor,
+      plantillaId: cons!.id,
+      procedimiento: "Retiro de puntos",
+      riesgos: "Dolor leve, sangrado mínimo",
+      firmante: resp!.id,
+    });
+    const [{ documento_id: documentoConsentimiento }] = (await e.admin.$client<
+      { documento_id: string }[]
+    >`SELECT documento_id FROM consentimiento WHERE id = ${consentimiento}`) as unknown as [
+      { documento_id: string },
+    ];
+
     const datos: DatosE2E = {
       usuarios,
       pacientes: {
         adulto,
-        menor: await idPaciente(e.admin, "HC-00007"),
+        menor,
         asistente: await idPaciente(e.admin, "HC-00009"),
+        otro,
       },
       atenciones: { firmada, borrador },
+      fase2: {
+        citaHoy,
+        citaManana,
+        recetaEmitida,
+        recetaBorrador,
+        estudio,
+        documento,
+        documentoConsentimiento,
+      },
     };
     writeFileSync(RUTA_DATOS, JSON.stringify(datos, null, 2));
 

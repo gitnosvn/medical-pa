@@ -15,12 +15,13 @@
 | Tema | Pregunta | Estado |
 | --- | --- | --- |
 | Catálogo CIE-10 | ¿Qué fuente y licencia se usa (OPS/OMS, MINSA)? Fase 1: hay un importador con modo de prueba y solo 38 códigos de prueba **no oficiales**. Antes de cargar datos reales hay que importar el catálogo desde una fuente con licencia verificable | Pendiente |
-| Consentimiento informado | Formatos y contenido mínimo según la normativa vigente y la especialidad | Pendiente |
-| Recordatorios por WhatsApp o correo | Base legal y consentimiento del paciente para recibir mensajes. Los mensajes no incluirán datos clínicos | Pendiente |
+| Consentimiento informado | Formatos y contenido mínimo según la normativa vigente y la especialidad. Fase 2: la plantilla incluida es un **ejemplo** sin validar; el consentimiento se firma en papel y se archiva escaneado | Pendiente |
+| Plantillas de documentos | Descanso médico (¿formato oficial, CITT de EsSalud?), justificante, informe y alta: contenido mínimo y validez. Las plantillas iniciales son ejemplos | Pendiente |
+| Recordatorios por WhatsApp o correo | Base legal y consentimiento del paciente para recibir mensajes. Fase 2: el sistema exige el consentimiento (con fecha) y un canal elegido, y el mensaje no incluye datos clínicos. ¿Basta este consentimiento? ¿Es un flujo transfronterizo usar WhatsApp o un proveedor de correo extranjero (punto 4)? | Pendiente |
 | Menores de edad | Quién puede firmar consentimientos y acceder a la historia (padres, tutores, menores maduros) | Pendiente |
-| Medicamentos | Catálogo propio de uso en Perú (no se reutiliza el vademécum del programa anterior) y su fuente (DIGEMID) | Pendiente |
+| Medicamentos | Catálogo propio de uso en Perú (no se reutiliza el vademécum del programa anterior) y su fuente (DIGEMID). Fase 2: 30 medicamentos de prueba **no oficiales** e importador CSV. ¿Requisitos de la receta (DCI obligatoria, datos mínimos, vigencia, recetas especiales)? | Pendiente |
 | Sello de firma | La firma registra el profesional, la colegiatura, la fecha y hora y un sello SHA-256. **No es firma digital** (Ley 27269). ¿Basta para la NTS 139 en un consultorio que no es IPRESS? | Pendiente |
 | Acceso del Asistente | Por defecto no ve texto clínico (configurable). ¿Qué acceso le corresponde según su función y el deber de confidencialidad? | Pendiente |
 | Exportación al paciente | La exportación JSON por paciente atiende derechos ARCO. ¿Plazos, formato y verificación de identidad del solicitante? | Pendiente |
 
-_Última revisión: 2026-11-07, Fase 1. Ningún punto marcado como resuelto._
+_Última revisión: 2026-11-08, Fase 2. Ningún punto marcado como resuelto._

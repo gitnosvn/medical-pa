@@ -134,12 +134,23 @@ export function VerAdjunto({ id, nombre }: { id: string; nombre: string }) {
 export function SubirAdjunto({
   pacienteId,
   atencionId,
+  estudioId,
+  consentimientoId,
   puedeClinico,
+  textoBoton = "Subir",
+  etiqueta = "Archivo o foto (JPEG, PNG, WEBP, HEIC o PDF)",
 }: {
   pacienteId: string;
   atencionId?: string;
+  /** Resultado de un estudio (categoría clínica fija). */
+  estudioId?: string;
+  /** Consentimiento firmado escaneado (lo marca como firmado). */
+  consentimientoId?: string;
   puedeClinico: boolean;
+  textoBoton?: string;
+  etiqueta?: string;
 }) {
+  const vinculado = !!(estudioId || consentimientoId);
   const router = useRouter();
   const [archivos, setArchivos] = useState<File[]>([]);
   const [estado, setEstado] = useState<{ error?: string; mensaje?: string; subiendo?: boolean }>(
@@ -156,6 +167,8 @@ export function SubirAdjunto({
       datos.set("archivo", archivo);
       datos.set("pacienteId", pacienteId);
       if (atencionId) datos.set("atencionId", atencionId);
+      if (estudioId) datos.set("estudioId", estudioId);
+      if (consentimientoId) datos.set("consentimientoId", consentimientoId);
       datos.set("categoria", String(fd.get("categoria") ?? "CLINICO"));
       datos.set("descripcion", String(fd.get("descripcion") ?? ""));
       const r = await fetch("/api/adjuntos", { method: "POST", body: datos });
@@ -176,30 +189,28 @@ export function SubirAdjunto({
   return (
     <form ref={form} action={enviar} className="flex flex-col gap-3">
       <AvisoFormulario error={estado.error} mensaje={estado.mensaje} />
-      <CargaArchivo
-        key={clave}
-        etiqueta="Archivo o foto (JPEG, PNG, WEBP, HEIC o PDF)"
-        onArchivos={setArchivos}
-      />
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <CargaArchivo key={clave} etiqueta={etiqueta} onArchivos={setArchivos} />
+      <div className={`grid grid-cols-1 gap-3 ${vinculado ? "" : "md:grid-cols-2"}`}>
         <Campo
           etiqueta="Descripción"
           name="descripcion"
           placeholder="Ej.: Hemograma, receta externa…"
         />
-        <Selector
-          etiqueta="Categoría"
-          name="categoria"
-          defaultValue={puedeClinico ? "CLINICO" : "ADMINISTRATIVO"}
-          opciones={[
-            ["CLINICO", "Clínico"],
-            ["ADMINISTRATIVO", "Administrativo"],
-          ]}
-        />
+        {vinculado ? null : (
+          <Selector
+            etiqueta="Categoría"
+            name="categoria"
+            defaultValue={puedeClinico ? "CLINICO" : "ADMINISTRATIVO"}
+            opciones={[
+              ["CLINICO", "Clínico"],
+              ["ADMINISTRATIVO", "Administrativo"],
+            ]}
+          />
+        )}
       </div>
       <div>
         <Boton type="submit" disabled={estado.subiendo} className="w-full md:w-auto">
-          {estado.subiendo ? "Subiendo…" : "Subir"}
+          {estado.subiendo ? "Subiendo…" : textoBoton}
         </Boton>
       </div>
     </form>

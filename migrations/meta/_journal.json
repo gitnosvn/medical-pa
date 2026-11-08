@@ -36,6 +36,20 @@
       "when": 1794085192420,
       "tag": "0004_dispositivo_confiable",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1794117368012,
+      "tag": "0005_operacion_diaria",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1794117369294,
+      "tag": "0006_reglas_operacion",
+      "breakpoints": true
     }
   ]
 }

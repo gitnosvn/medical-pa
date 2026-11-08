@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull } from "drizzle-orm";
-import { adjunto, atencion, paciente } from "@/db/schema";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { adjunto, atencion, consentimiento, estudio, paciente } from "@/db/schema";
 import { guardarObjeto, leerObjeto } from "../almacen";
 import { detectarTipo, nombreSeguro, type TipoAdmitido } from "../archivos";
 import { auditarCtx, ErrorNoEncontrado, ErrorValidacion, exigir, type Contexto } from "../contexto";
@@ -13,6 +13,10 @@ const contexto = (id: string) => `adjunto:${id}`;
 export interface NuevoAdjunto {
   pacienteId: string;
   atencionId?: string | null;
+  /** Archivo de resultado de un estudio. */
+  estudioId?: string | null;
+  /** Consentimiento firmado escaneado: lo marca como FIRMADO. */
+  consentimientoId?: string | null;
   categoria: "CLINICO" | "ADMINISTRATIVO";
   descripcion?: string | null;
   nombre: string;
@@ -54,6 +58,30 @@ export async function subirAdjunto(ctx: Contexto, a: NuevoAdjunto): Promise<stri
     if (at?.pacienteId !== a.pacienteId)
       throw new ErrorValidacion("La atención no corresponde al paciente.");
   }
+  if (a.estudioId) {
+    const [e] = await ctx.db
+      .select({ pacienteId: estudio.pacienteId, estado: estudio.estado })
+      .from(estudio)
+      .where(eq(estudio.id, a.estudioId));
+    if (e?.pacienteId !== a.pacienteId)
+      throw new ErrorValidacion("El estudio no corresponde al paciente.");
+    if (e.estado === "ANULADO") throw new ErrorValidacion("El estudio está anulado.");
+  }
+  if (a.consentimientoId) {
+    await exigir(ctx, "consentimiento.registrar", {
+      accion: "CONSENTIMIENTO_FIRMA",
+      entidad: "consentimiento",
+      entidadId: a.consentimientoId,
+      pacienteId: a.pacienteId,
+    });
+    const [c] = await ctx.db
+      .select({ pacienteId: consentimiento.pacienteId, estado: consentimiento.estado })
+      .from(consentimiento)
+      .where(eq(consentimiento.id, a.consentimientoId));
+    if (c?.pacienteId !== a.pacienteId)
+      throw new ErrorValidacion("El consentimiento no corresponde al paciente.");
+    if (c.estado === "REVOCADO") throw new ErrorValidacion("El consentimiento fue revocado.");
+  }
   const id = randomUUID();
   const clave = `pacientes/${a.pacienteId}/${id}`;
   const hash = sha256(a.datos);
@@ -62,7 +90,10 @@ export async function subirAdjunto(ctx: Contexto, a: NuevoAdjunto): Promise<stri
     id,
     pacienteId: a.pacienteId,
     atencionId: a.atencionId ?? null,
-    categoria: a.categoria,
+    estudioId: a.estudioId ?? null,
+    consentimientoId: a.consentimientoId ?? null,
+    // Resultados y consentimientos firmados son información clínica.
+    categoria: a.estudioId || a.consentimientoId ? "CLINICO" : a.categoria,
     descripcion: a.descripcion?.trim().slice(0, 300) || null,
     nombreOriginal: nombreSeguro(a.nombre),
     mime,
@@ -76,8 +107,41 @@ export async function subirAdjunto(ctx: Contexto, a: NuevoAdjunto): Promise<stri
     entidad: "adjunto",
     entidadId: id,
     pacienteId: a.pacienteId,
-    detalle: { mime, tamano: a.datos.length, sha256: hash, categoria: a.categoria },
+    detalle: {
+      mime,
+      tamano: a.datos.length,
+      sha256: hash,
+      categoria: a.categoria,
+      ...(a.estudioId ? { estudioId: a.estudioId } : {}),
+      ...(a.consentimientoId ? { consentimientoId: a.consentimientoId } : {}),
+    },
   });
+  if (a.consentimientoId) {
+    const r = await ctx.db
+      .update(consentimiento)
+      .set({
+        estado: "FIRMADO",
+        firmadoEn: sql`now()`,
+        registradoPor: ctx.usuario.id,
+        actualizadoEn: sql`now()`,
+      })
+      .where(
+        and(
+          eq(consentimiento.id, a.consentimientoId),
+          eq(consentimiento.estado, "PENDIENTE_FIRMA"),
+        ),
+      )
+      .returning({ id: consentimiento.id });
+    if (r.length) {
+      await auditarCtx(ctx, {
+        accion: "CONSENTIMIENTO_FIRMADO",
+        entidad: "consentimiento",
+        entidadId: a.consentimientoId,
+        pacienteId: a.pacienteId,
+        detalle: { adjuntoId: id },
+      });
+    }
+  }
   return id;
 }
 

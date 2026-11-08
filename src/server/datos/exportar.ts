@@ -3,8 +3,14 @@ import {
   adjunto,
   antecedente,
   atencion,
+  cita,
+  consentimiento,
   diagnostico,
+  documento,
+  estudio,
   paciente,
+  receta,
+  recetaLinea,
   responsable,
   usuario,
   versionClinica,
@@ -17,10 +23,14 @@ export const FORMATO_EXPORTACION = "sistema-clinico/paciente/v1";
 /**
  * Exportación estructurada (JSON) de la historia de un paciente: identidad,
  * responsables, antecedentes, atenciones con todas sus versiones y diagnósticos,
- * y metadatos de adjuntos (con su SHA-256). La exportación en PDF llega con la
- * generación de documentos (Fase 2). Queda registrada en la auditoría.
+ * citas, recetas, estudios, documentos, consentimientos y metadatos de adjuntos
+ * (con su SHA-256). Sirve también de base para la versión PDF. Queda auditada.
  */
-export async function exportarPaciente(ctx: Contexto, id: string) {
+export async function exportarPaciente(
+  ctx: Contexto,
+  id: string,
+  formato: "json" | "pdf" = "json",
+) {
   await exigir(ctx, "paciente.exportar", { accion: "EXPORTAR", pacienteId: id });
   const [p] = await ctx.db.select().from(paciente).where(eq(paciente.id, id)).limit(1);
   if (!p) throw new ErrorNoEncontrado("Paciente");
@@ -39,6 +49,33 @@ export async function exportarPaciente(ctx: Contexto, id: string) {
       .orderBy(asc(atencion.fechaHora)),
     ctx.db.select().from(adjunto).where(eq(adjunto.pacienteId, id)).orderBy(asc(adjunto.creadoEn)),
   ]);
+  const [citas, recetas, estudios, documentos, consentimientos] = await Promise.all([
+    ctx.db.select().from(cita).where(eq(cita.pacienteId, id)).orderBy(asc(cita.inicio)),
+    ctx.db.select().from(receta).where(eq(receta.pacienteId, id)).orderBy(asc(receta.creadoEn)),
+    ctx.db
+      .select()
+      .from(estudio)
+      .where(eq(estudio.pacienteId, id))
+      .orderBy(asc(estudio.fechaSolicitud)),
+    ctx.db
+      .select()
+      .from(documento)
+      .where(eq(documento.pacienteId, id))
+      .orderBy(asc(documento.emitidoEn)),
+    ctx.db
+      .select()
+      .from(consentimiento)
+      .where(eq(consentimiento.pacienteId, id))
+      .orderBy(asc(consentimiento.creadoEn)),
+  ]);
+  const idsRecetas = recetas.map((r) => r.id);
+  const lineasRecetas = idsRecetas.length
+    ? await ctx.db
+        .select()
+        .from(recetaLinea)
+        .where(inArray(recetaLinea.recetaId, idsRecetas))
+        .orderBy(asc(recetaLinea.orden))
+    : [];
   const idsAt = atenciones.map((x) => x.a.id);
   const [dxs, versiones] = idsAt.length
     ? await Promise.all([
@@ -81,6 +118,22 @@ export async function exportarPaciente(ctx: Contexto, id: string) {
           }),
       };
     }),
+    citas: citas.map((c) => ({
+      id: c.id,
+      inicio: c.inicio,
+      fin: c.fin,
+      estado: c.estado,
+      motivo: c.motivo,
+      motivoCancelacion: c.motivoCancelacion,
+      atencionId: c.atencionId,
+    })),
+    recetas: recetas.map((r) => ({
+      ...r,
+      lineas: lineasRecetas.filter((l) => l.recetaId === r.id),
+    })),
+    estudios,
+    documentos,
+    consentimientos,
     adjuntos: adjuntos.map((x) => ({
       id: x.id,
       categoria: x.categoria,
@@ -90,6 +143,8 @@ export async function exportarPaciente(ctx: Contexto, id: string) {
       tamano: x.tamano,
       sha256: x.sha256,
       creadoEn: x.creadoEn,
+      estudioId: x.estudioId,
+      consentimientoId: x.consentimientoId,
       retiradoEn: x.retiradoEn,
       motivoRetiro: x.motivoRetiro,
     })),
@@ -99,7 +154,7 @@ export async function exportarPaciente(ctx: Contexto, id: string) {
     entidad: "paciente",
     entidadId: id,
     pacienteId: id,
-    detalle: { formato: "json", atenciones: atenciones.length, adjuntos: adjuntos.length },
+    detalle: { formato, atenciones: atenciones.length, adjuntos: adjuntos.length },
   });
   return datos;
 }

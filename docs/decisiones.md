@@ -255,3 +255,60 @@ A petición del usuario, el código TOTP se pide **una vez por dispositivo** y l
   - el cierre por inactividad;
   - la revocación descrita arriba;
   - poner `MFA_DISPOSITIVO_DIAS=0` en equipos compartidos o de uso público.
+
+## DEC-031 · Agenda (Fase 2)
+
+- Una tabla `cita` con historial completo (un paciente puede tener muchas citas). Estados: programada, confirmada, llegó (`EN_ESPERA`), en atención, atendida, no asistió y cancelada. Las transiciones permitidas están en `TRANSICIONES` (`src/server/datos/agenda.ts`).
+- **Sin solapes**: lo impide la base de datos con una restricción `EXCLUDE USING gist` por profesional, que solo cuenta las citas activas (las canceladas y las de no asistencia liberan el horario). La app traduce el error a «El horario se cruza con otra cita».
+- **Las citas no se borran**: se cancelan con motivo (disparador `cita_sin_borrado`). Lo mismo para la lista de espera y los recordatorios.
+- Las horas se introducen y se muestran en hora de Lima (`America/Lima`, sin horario de verano) y se guardan como `timestamptz` (`src/lib/agenda-fechas.ts`).
+- «Atender» crea el borrador de atención y deja la cita «en atención». Al firmar la atención, la cita pasa a «atendida». Si se descarta el borrador, la cita vuelve a «llegó». Un borrador con recetas o documentos emitidos no se puede descartar: hay que firmarlo.
+- El Asistente gestiona la agenda (crear, mover, cancelar, marcar llegada) pero no puede «atender». El Administrador no ve la agenda.
+
+## DEC-032 · Recordatorios sin datos clínicos
+
+- Se envían solo si: los recordatorios están activos en **Ajustes › Consultorio**, el paciente eligió un canal **y** consintió (fecha guardada en `paciente.recordatorio_consentido_en`), y la cita sigue activa.
+- El mensaje solo contiene el nombre de pila, el consultorio, la fecha, la hora y el teléfono del consultorio. **Nunca el motivo de la cita ni datos clínicos.** Una prueba de integración lo comprueba con un motivo sensible.
+- Correo (SMTP, nodemailer 10.2.1) y WhatsApp (Cloud API, con una plantilla aprobada de 4 variables) son adaptadores. **Si faltan sus credenciales quedan desactivados**: el recordatorio se registra como `OMITIDO` con el motivo y el resto del sistema funciona igual.
+- Los envía el servicio `tareas` (Docker) cada `RECORDATORIOS_INTERVALO_MIN` minutos. Cada recordatorio se procesa en su transacción con `FOR UPDATE SKIP LOCKED`. Hay 3 intentos (cada 15 min) antes de marcarlo `ERROR`. Los envíos quedan en la auditoría (`RECORDATORIO_ENVIADO`, solo con el canal).
+- Las credenciales de los canales solo llegan al servicio `tareas`, no al contenedor `app`.
+
+## DEC-033 · Medicamentos y recetas
+
+- Catálogo **propio** (`medicamento`): DCI, nombre comercial, concentración, forma, presentación, vía y grupos para el aviso de alergias. **No se reutiliza el vademécum del programa anterior.** Se incluyen 30 medicamentos de prueba marcados como no oficiales (`datos-prueba/medicamentos-prueba.csv`) y un importador CSV con modo de prueba. Los medicamentos no se borran: se desactivan.
+- La receta tiene líneas (medicamento del catálogo o texto libre, dosis, frecuencia, vía, duración, cantidad, indicaciones), autoguardado y plantillas por profesional.
+- **Al emitir**: número correlativo (`receta_numero_seq`), datos y colegiatura del profesional y sello SHA-256 del contenido. Desde ese momento la base impide modificarla (solo se puede anular, una vez y con motivo). Las líneas también quedan congeladas.
+- **Aviso de alergias**: compara las alergias activas (texto libre) con el principio activo y los grupos del medicamento (`src/server/clinico/alergias.ts`). Es una ayuda, no un sistema de interacciones. Si hay coincidencia, la emisión exige marcar una confirmación y escribir una justificación, que quedan en la receta y en la auditoría (`RECETA_AVISO_ALERGIA`).
+
+## DEC-034 · Estudios
+
+Un solo módulo para laboratorio, imagen y anatomía patológica: solicitud (con orden imprimible), resultado (fecha, informe y laboratorio) y **archivos ilimitados** (adjuntos cifrados con `estudio_id`, siempre de categoría clínica). Solo se anulan los pendientes, con motivo. No se borran.
+
+## DEC-035 · Documentos, plantillas y consentimientos
+
+- Plantillas **versionadas**: no se editan, cada cambio crea la versión siguiente. El documento emitido guarda la versión usada. Las 6 plantillas iniciales (justificante, descanso médico, informe médico, constancia, alta y consentimiento) son **ejemplos** que debe revisar un especialista.
+- Flujo: plantilla + campos → «Generar texto» → el profesional revisa y corrige → «Emitir». El documento emitido queda **sellado (SHA-256) e inmutable** en la base; solo se anula con motivo. No se puede emitir con marcadores sin completar.
+- El justificante de asistencia es administrativo: lo puede emitir el Asistente. Los clínicos (descanso, informe, alta, consentimiento) requieren al profesional con colegiatura. El Asistente solo ve los justificantes.
+- **Consentimiento**: se genera el documento, se imprime, lo firma el paciente o su representante y se carga escaneado o fotografiado; al cargarlo pasa a «firmado». En menores firma obligatoriamente un responsable registrado. Se puede registrar la revocación. **No es una firma digital** (ver pendientes legales).
+
+## DEC-036 · Impresión y PDF
+
+- Todos los documentos se imprimen como **PDF generado en el servidor** (pdfmake 0.3.12 con las fuentes estándar de PDF: no descarga ni lee archivos). En Safari se abre en una pestaña nueva y desde ahí se imprime o comparte.
+- PDF disponibles: receta (A5), atención, documento, orden de estudio e **historia completa del paciente** (exportación ARCO, junto con la exportación JSON, que ahora incluye citas, recetas, estudios, documentos y consentimientos).
+- Cada PDF lleva el sello de integridad, quién lo generó y cuándo. Los borradores y anulados llevan marca de agua. **Cada impresión queda en la auditoría** (`IMPRESION`).
+
+## DEC-037 · Borrador sin conexión (completa DEC-013)
+
+- Si al guardar una atención no hay conexión, el formulario se guarda **cifrado con AES-GCM en IndexedDB**. La clave la deriva el servidor de la sesión actual (HMAC del hash del token), y en el navegador se importa como `CryptoKey` no extraíble. El identificador de la atención va como dato adicional autenticado.
+- Al volver la conexión se envía solo. Si se recarga la página con un borrador local pendiente, se ofrece «Recuperar y enviar» o «Descartar». Con otra sesión la clave cambia: el borrador no se puede leer y se elimina.
+- Al cerrar sesión (manual o por inactividad) se borran todos los borradores locales.
+- No se añadió service worker: no hace falta para conservar el borrador, y así no hay riesgo de cachear respuestas con datos clínicos.
+
+## DEC-038 · Firma digital (opción prevista, desactivada)
+
+`configuracion.firma_digital_habilitada` existe y vale `false`. Ajustes lo muestra como desactivado y explica que el sello SHA-256 **no es una firma digital** (Ley 27269). Integrar un certificado acreditado depende del punto 2 de los pendientes legales.
+
+
+## DEC-039 · Referrer-Policy `same-origin` (2026-11-08)
+
+El usuario cambió `Referrer-Policy` de `no-referrer` a `same-origin` en `next.config.ts`. Dentro del propio sistema se envía el origen de la página anterior; a cualquier otro sitio **no se envía nada**, de modo que las URL (que contienen identificadores de pacientes) nunca salen del sistema. La prueba de cabeceras (`tests/e2e/shell.spec.ts`) comprueba este valor. `allowedDevOrigins` incluye además una IP de la red local para usar `next dev` desde otros dispositivos; solo afecta al servidor de desarrollo.
