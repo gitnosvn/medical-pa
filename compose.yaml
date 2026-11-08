@@ -6,8 +6,9 @@
 
 name: sistema-clinico
 
-x-db-env: &db-env
-  DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+# Rol propietario: migraciones, semilla y copias.
+x-db-admin: &db-admin
+  DATABASE_URL_ADMIN: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
 
 x-s3-env: &s3-env
   S3_ENDPOINT: http://almacen:3900
@@ -51,6 +52,7 @@ services:
       - "127.0.0.1:3900:3900" # API S3 solo para pruebas desde el host
 
   # Tarea única: prepara almacén, aplica migraciones y (en demo) la semilla ficticia.
+  # También sirve para la CLI: docker compose run --rm init npx tsx scripts/usuario-crear.ts ...
   init:
     build: { context: ., target: tools }
     restart: "no"
@@ -58,12 +60,15 @@ services:
       db: { condition: service_healthy }
       almacen: { condition: service_started }
     environment:
-      <<: [*db-env, *s3-env]
+      <<: [*db-admin, *s3-env]
       NODE_ENV: development
-      DATABASE_URL_TEST: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}_test
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      DATABASE_URL_TEST_ADMIN: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}_test
+      S3_BUCKET_TEST: ${S3_BUCKET_TEST}
       GARAGE_ADMIN_URL: http://almacen:3903
       GARAGE_ADMIN_TOKEN: ${GARAGE_ADMIN_TOKEN}
       APP_DEMO_MODE: ${APP_DEMO_MODE}
+      DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY}
     command:
       - sh
       - -c
@@ -78,7 +83,9 @@ services:
     depends_on:
       init: { condition: service_completed_successfully }
     environment:
-      <<: [*db-env, *s3-env]
+      <<: *s3-env
+      # Rol con privilegios mínimos (sin UPDATE/DELETE en auditoría ni versiones).
+      DATABASE_URL: postgres://clinico_app:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB}
       APP_URL: ${APP_URL}
       APP_LOCALE: ${APP_LOCALE}
       APP_TIMEZONE: ${APP_TIMEZONE}
@@ -87,9 +94,13 @@ services:
       SESSION_SECRET: ${SESSION_SECRET}
       DATA_ENCRYPTION_KEY: ${DATA_ENCRYPTION_KEY}
       SESSION_IDLE_MINUTES: ${SESSION_IDLE_MINUTES}
+      SESSION_MAX_HOURS: ${SESSION_MAX_HOURS}
+      MFA_DISPOSITIVO_DIAS: ${MFA_DISPOSITIVO_DIAS:-365}
       LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS}
       LOGIN_LOCK_MINUTES: ${LOGIN_LOCK_MINUTES}
       RETENTION_YEARS: ${RETENTION_YEARS}
+      ADJUNTO_MAX_MB: ${ADJUNTO_MAX_MB}
+      ADJUNTO_ENLACE_SEGUNDOS: ${ADJUNTO_ENLACE_SEGUNDOS}
       TZ: America/Lima
     read_only: true
     tmpfs: [/tmp]
@@ -112,9 +123,31 @@ services:
     cap_drop: [ALL]
     cap_add: [NET_BIND_SERVICE]
 
+  # Copias cifradas con restic a la hora COPIAS_HORA. En producción, monta en
+  # /copias un disco distinto (o usa un RESTIC_REPOSITORY remoto). Ver docs/operacion.md.
+  copias:
+    build: { context: ., target: copias }
+    restart: unless-stopped
+    depends_on:
+      init: { condition: service_completed_successfully }
+    environment:
+      <<: [*db-admin, *s3-env]
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD}
+      COPIAS_HORA: ${COPIAS_HORA}
+      COPIAS_RETENER_DIARIAS: ${COPIAS_RETENER_DIARIAS}
+      COPIAS_RETENER_SEMANALES: ${COPIAS_RETENER_SEMANALES}
+      COPIAS_RETENER_MENSUALES: ${COPIAS_RETENER_MENSUALES}
+      TZ: America/Lima
+    volumes:
+      - copias:/copias
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
 volumes:
   pgdata:
   garage_meta:
   garage_data:
   caddy_data:
   caddy_config:
+  copias:

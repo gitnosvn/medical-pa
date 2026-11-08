@@ -32,6 +32,8 @@ npm run dev:up
 3. `init` prepara el bucket, aplica las migraciones, crea la base de pruebas y carga la semilla **ficticia** si `APP_DEMO_MODE=true`.
 4. Espera a que la app esté sana y muestra la URL: <https://localhost:8443>. Usa un certificado de la CA interna de Caddy, que debes aceptar en el navegador.
 
+**Primer acceso:** crea tu usuario con `npm run usuario:crear` (ver [docs/operacion.md](docs/operacion.md)), escanea el QR con una app de autenticación y entra en <https://localhost:8443>. La semilla de demostración no crea usuarios.
+
 Otros comandos:
 
 | Comando             | Uso                                                       |
@@ -45,7 +47,14 @@ Otros comandos:
 | `npm run test:int`  | Pruebas de integración contra PostgreSQL (`*_test`)        |
 | `npm run test:e2e`  | Playwright en iPhone, iPad vertical, iPad horizontal y computadora |
 | `npm run db:generate` | Genera una migración SQL nueva a partir de `src/db/schema.ts` |
-| `npm run db:migrate`  | Aplica las migraciones pendientes                        |
+| `npm run db:migrate`  | Aplica las migraciones pendientes (con `DATABASE_URL_ADMIN`) |
+| `npm run usuario:crear -- --usuario … --nombre … --roles PROFESIONAL,ADMIN --colegiatura …` | Crea un usuario (contraseña temporal + QR TOTP, mostrados una vez) |
+| `npm run usuario:restablecer -- --usuario … [--nuevo-totp]` | Recuperación desde la terminal: desbloquea, asigna contraseña temporal y cierra sesiones (conserva el TOTP salvo `--nuevo-totp`) |
+| `npm run demo:paciente -- --usuario …` | Crea un paciente ficticio con historia completa (atenciones firmadas, corrección, borrador y adjuntos cifrados). Solo con `APP_DEMO_MODE=true` |
+| `npm run cie10:importar -- archivo.csv --fuente "…" [--aplicar]` | Importa el catálogo CIE-10 (sin `--aplicar`: solo valida e informa) |
+| `npm run copias:ahora` | Copia de seguridad cifrada inmediata (restic) |
+| `npm run copias:verificar` | Copia + restauración en una base aparte y verificación completa |
+| `npm run copias:listar` | Instantáneas disponibles |
 
 La primera vez que ejecutes las pruebas end-to-end, instala los navegadores con `npx playwright install chromium webkit`.
 
@@ -66,7 +75,7 @@ migrations/       SQL versionado (nunca se edita una migración ya aplicada)
 scripts/          dev-up, ci, generar-env, migrate, seed, init-almacen
 tests/            unit/ · integration/ · e2e/
 infra/            caddy/Caddyfile · garage/garage.toml
-docs/             decisiones, pendientes legales, prueba manual en Safari
+docs/             decisiones, pendientes legales, operación, prueba manual en Safari
 ```
 
 ## Responsive: criterio de terminación
@@ -94,8 +103,8 @@ En cada ruta se comprueban automáticamente estos puntos: que no haya `scrollWid
 
 | Fase | Contenido                                               | Estado        |
 | ---- | ------------------------------------------------------- | ------------- |
-| 0    | Base del proyecto, Docker, CI local, sistema de diseño   | Completada (2026-11-07), pendiente de confirmación |
-| 1    | Acceso seguro, roles, auditoría, núcleo clínico, búsqueda, copias | Pendiente |
+| 0    | Base del proyecto, Docker, CI local, sistema de diseño   | Completada (2026-11-07, commit e52fec7) |
+| 1    | Acceso seguro, roles, auditoría, núcleo clínico, búsqueda, copias | Completada (2026-11-07), pendiente de confirmación y de la prueba en Safari real |
 | 2    | Hoy, agenda, recetas, estudios, documentos, impresión    | Pendiente     |
 | 3    | Caja, cobros, presupuestos, aseguradoras, reportes       | Pendiente     |
 | 4    | Cirugía, importador, guías de despliegue y operación     | Pendiente     |

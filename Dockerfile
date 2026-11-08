@@ -1,5 +1,7 @@
 # syntax=docker/dockerfile:1
 # Imágenes con versión exacta (ver docs/decisiones.md, DEC-003).
+FROM restic/restic:0.19.1 AS restic
+
 FROM node:24.22.2-alpine3.24 AS base
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
@@ -9,15 +11,25 @@ FROM base AS deps
 COPY package.json package-lock.json .npmrc ./
 RUN npm ci --no-audit
 
-# --- Herramientas: migraciones, semilla ficticia e inicialización del almacén ---
+# --- Herramientas: migraciones, semilla ficticia, usuarios e inicialización ----
 FROM deps AS tools
 COPY tsconfig.json drizzle.config.ts ./
 COPY src ./src
 COPY scripts ./scripts
 COPY migrations ./migrations
+COPY datos-prueba ./datos-prueba
 RUN chown -R node:node /app
 USER node
 CMD ["node", "--version"]
+
+# --- Copias de seguridad: restic + cliente PostgreSQL 18 -----------------------
+FROM tools AS copias
+USER root
+RUN apk add --no-cache postgresql18-client=18.6-r0 \
+ && mkdir -p /copias && chown node:node /copias
+COPY --from=restic /usr/bin/restic /usr/local/bin/restic
+USER node
+CMD ["npx", "tsx", "scripts/copias/programador.ts"]
 
 # --- Compilación de producción -----------------------------------------------
 FROM deps AS build

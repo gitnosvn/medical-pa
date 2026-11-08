@@ -5,7 +5,10 @@
  */
 import { sql } from "drizzle-orm";
 import type { Db } from "./client";
-import { configuracion, paciente } from "./schema";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { analizarCsv, importarCie10 } from "./cie10";
+import { antecedente, configuracion, paciente, responsable } from "./schema";
 
 type NuevoPaciente = typeof paciente.$inferInsert;
 
@@ -108,14 +111,94 @@ PACIENTES_FICTICIOS.push({
   ficticio: true,
 });
 
-export async function sembrar(database: Db): Promise<{ pacientes: number }> {
+const RESPONSABLES: Record<
+  string,
+  { nombre: string; numeroDocumento: string; parentesco: string }
+> = {
+  "HC-00006": {
+    nombre: "Patricia Salazar Rojas",
+    numeroDocumento: "99000101",
+    parentesco: "Madre",
+  },
+  "HC-00007": { nombre: "Jorge Chávez Mendoza", numeroDocumento: "99000102", parentesco: "Padre" },
+};
+
+const ANTECEDENTES: {
+  nhc: string;
+  tipo: (typeof antecedente.$inferInsert)["tipo"];
+  descripcion: string;
+  severidad?: "LEVE" | "MODERADA" | "GRAVE";
+}[] = [
+  {
+    nhc: "HC-00001",
+    tipo: "ALERGIA",
+    descripcion: "Penicilina (urticaria generalizada)",
+    severidad: "GRAVE",
+  },
+  { nhc: "HC-00001", tipo: "PATOLOGICO", descripcion: "Asma bronquial en la infancia" },
+  { nhc: "HC-00004", tipo: "PATOLOGICO", descripcion: "Diabetes mellitus tipo 2 desde 2015" },
+  { nhc: "HC-00004", tipo: "MEDICACION_HABITUAL", descripcion: "Metformina 850 mg cada 12 horas" },
+  {
+    nhc: "HC-00005",
+    tipo: "RIESGO",
+    descripcion: "Riesgo de caídas (usa bastón)",
+    severidad: "MODERADA",
+  },
+  {
+    nhc: "HC-00005",
+    tipo: "ALERGIA",
+    descripcion: "Ácido acetilsalicílico",
+    severidad: "MODERADA",
+  },
+  { nhc: "HC-00012", tipo: "QUIRURGICO", descripcion: "Colecistectomía laparoscópica (2010)" },
+];
+
+/** Carga el CIE-10 de prueba (no es un catálogo oficial; ver docs/pendientes-legales.md). */
+export async function sembrarCie10(database: Db): Promise<number> {
+  const ruta = join(process.cwd(), "datos-prueba", "cie10-prueba.csv");
+  const { filas, informe } = analizarCsv(readFileSync(ruta, "utf8"));
+  await importarCie10(database, filas, "datos de prueba (no oficial)", informe);
+  return filas.length;
+}
+
+/** Requiere el rol propietario (ajusta secuencias). */
+export async function sembrar(database: Db): Promise<{ pacientes: number; cie10: number }> {
   await database
     .insert(configuracion)
-    .values({ id: 1, nombreConsultorio: "Consultorio Demostración (datos ficticios)" })
+    .values({
+      id: 1,
+      nombreConsultorio: "Consultorio Demostración (datos ficticios)",
+      prefijoNhc: "HC-",
+    })
     .onConflictDoNothing();
-  await database.insert(paciente).values(PACIENTES_FICTICIOS).onConflictDoNothing();
+  const cie = await sembrarCie10(database);
+  const insertados = await database
+    .insert(paciente)
+    .values(PACIENTES_FICTICIOS)
+    .onConflictDoNothing()
+    .returning({ id: paciente.id, nhc: paciente.nhc });
+  const porNhc = new Map(insertados.map((p) => [p.nhc, p.id]));
+  for (const [nhc, r] of Object.entries(RESPONSABLES)) {
+    const id = porNhc.get(nhc);
+    if (id)
+      await database.insert(responsable).values({ pacienteId: id, tipoDocumento: "DNI", ...r });
+  }
+  for (const a of ANTECEDENTES) {
+    const id = porNhc.get(a.nhc);
+    if (id) {
+      await database.insert(antecedente).values({
+        pacienteId: id,
+        tipo: a.tipo,
+        descripcion: a.descripcion,
+        severidad: a.severidad ?? null,
+      });
+    }
+  }
+  await database.execute(
+    sql`SELECT setval('paciente_nhc_seq', GREATEST((SELECT count(*) FROM paciente), 1))`,
+  );
   const [row] = await database.execute<{ n: number }>(
     sql`SELECT count(*)::int AS n FROM paciente WHERE ficticio`,
   );
-  return { pacientes: row?.n ?? 0 };
+  return { pacientes: row?.n ?? 0, cie10: cie };
 }

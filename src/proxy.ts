@@ -23,7 +23,21 @@ export function construirCsp(nonce: string, dev: boolean): string {
   ].join("; ");
 }
 
+/** Rutas accesibles sin sesión. */
+const PUBLICAS = ["/login", "/login/codigo"];
+
 export function proxy(request: NextRequest) {
+  // Filtro rápido: sin cookie de sesión no se entra a la app. La validación
+  // real (firma, inactividad, permisos) la hace el servidor en cada página.
+  const { pathname } = request.nextUrl;
+  const tieneCookie = request.cookies.has("__Host-sesion") || request.cookies.has("sesion");
+  const pendiente = request.cookies.has("__Host-sesion-mfa") || request.cookies.has("sesion-mfa");
+  const publica = PUBLICAS.includes(pathname);
+  const cuenta = pathname.startsWith("/cuenta/");
+  if (!publica && !tieneCookie && !(cuenta && pendiente)) {
+    return NextResponse.redirect(new URL("/login", request.url));
+  }
+
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const csp = construirCsp(nonce, process.env.NODE_ENV === "development");
   const headers = new Headers(request.headers);

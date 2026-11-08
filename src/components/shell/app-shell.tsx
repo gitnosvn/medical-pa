@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { accionCerrarSesion } from "@/app/login/acciones";
 import { IconoAjustes, IconoBuscar, IconoCerrar, IconoMas } from "@/components/ui/iconos";
+import { BusquedaGlobal } from "./busqueda-global";
 import { AREAS, ATAJOS, areaActiva } from "./navegacion";
 
 function esCampoEditable(el: EventTarget | null): boolean {
@@ -11,19 +13,52 @@ function esCampoEditable(el: EventTarget | null): boolean {
   return el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
 }
 
-export function AppShell({ children, demo }: { children: ReactNode; demo: boolean }) {
+export function AppShell({
+  children,
+  demo,
+  usuario,
+  admin,
+  inactividadMinutos,
+}: {
+  children: ReactNode;
+  demo: boolean;
+  usuario: { nombre: string; roles: string };
+  admin: boolean;
+  inactividadMinutos: number;
+}) {
   const ruta = usePathname();
   const router = useRouter();
   const dlgBusqueda = useRef<HTMLDialogElement>(null);
   const dlgAtajos = useRef<HTMLDialogElement>(null);
   const [menuAbierto, setMenuAbierto] = useState(false);
+  const [busquedaAbierta, setBusquedaAbierta] = useState(false);
   const [teclado, setTeclado] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
   const abrirBusqueda = useCallback(() => {
     setMenuAbierto(false);
+    setBusquedaAbierta(true);
     if (!dlgBusqueda.current?.open) dlgBusqueda.current?.showModal();
   }, []);
+
+  // Cierre por inactividad en el cliente (el servidor también lo aplica).
+  useEffect(() => {
+    let temporizador: ReturnType<typeof setTimeout>;
+    const reiniciar = () => {
+      clearTimeout(temporizador);
+      temporizador = setTimeout(
+        () => void accionCerrarSesion("inactividad"),
+        inactividadMinutos * 60_000,
+      );
+    };
+    const eventos = ["pointerdown", "keydown", "scroll", "touchstart"] as const;
+    eventos.forEach((e) => window.addEventListener(e, reiniciar, { passive: true }));
+    reiniciar();
+    return () => {
+      clearTimeout(temporizador);
+      eventos.forEach((e) => window.removeEventListener(e, reiniciar));
+    };
+  }, [inactividadMinutos]);
 
   // Señal de interfaz lista (hidratada): la usan las pruebas e2e.
   useEffect(() => {
@@ -74,10 +109,18 @@ export function AppShell({ children, demo }: { children: ReactNode; demo: boolea
   // Oculta la navegación inferior mientras el teclado virtual está abierto.
   useEffect(() => {
     const entra = (e: FocusEvent) => setTeclado(esCampoEditable(e.target));
-    const sale = () => setTeclado(false);
+    // Al salir del campo, la navegación reaparece con retraso: si volviera de
+    // inmediato, quedaría bajo el dedo y "robaría" el toque en botones cercanos
+    // al borde inferior (p. ej. "Subir" o "Guardar").
+    let temporizador: ReturnType<typeof setTimeout> | undefined;
+    const sale = () => {
+      clearTimeout(temporizador);
+      temporizador = setTimeout(() => setTeclado(esCampoEditable(document.activeElement)), 400);
+    };
     document.addEventListener("focusin", entra);
     document.addEventListener("focusout", sale);
     return () => {
+      clearTimeout(temporizador);
       document.removeEventListener("focusin", entra);
       document.removeEventListener("focusout", sale);
     };
@@ -177,8 +220,14 @@ export function AppShell({ children, demo }: { children: ReactNode; demo: boolea
               {menuAbierto ? (
                 <div
                   id="menu-secundario"
-                  className="absolute top-full right-0 z-30 mt-1 w-60 rounded-xl border border-borde bg-superficie p-2 shadow-lg"
+                  className="absolute top-full right-0 z-30 mt-1 w-64 rounded-xl border border-borde bg-superficie p-2 shadow-lg"
                 >
+                  <div className="mb-1 border-b border-borde px-3 pb-2">
+                    <p className="truncate font-semibold" data-testid="usuario-actual">
+                      {usuario.nombre}
+                    </p>
+                    <p className="text-sm text-texto-suave">{usuario.roles}</p>
+                  </div>
                   <Link
                     href="/ajustes"
                     className={enlaceLateral(false)}
@@ -187,12 +236,21 @@ export function AppShell({ children, demo }: { children: ReactNode; demo: boolea
                     <IconoAjustes />
                     Ajustes
                   </Link>
+                  {admin ? (
+                    <Link
+                      href="/ajustes/auditoria"
+                      className={enlaceLateral(false)}
+                      onClick={() => setMenuAbierto(false)}
+                    >
+                      Auditoría
+                    </Link>
+                  ) : null}
                   <Link
-                    href="/ajustes/sistema-diseno"
+                    href="/cuenta/contrasena"
                     className={enlaceLateral(false)}
                     onClick={() => setMenuAbierto(false)}
                   >
-                    Sistema de diseño
+                    Cambiar contraseña
                   </Link>
                   <button
                     type="button"
@@ -204,6 +262,14 @@ export function AppShell({ children, demo }: { children: ReactNode; demo: boolea
                   >
                     Atajos de teclado
                   </button>
+                  <form
+                    action={() => accionCerrarSesion("usuario")}
+                    className="mt-1 border-t border-borde pt-1"
+                  >
+                    <button type="submit" className={`${enlaceLateral(false)} w-full text-peligro`}>
+                      Cerrar sesión
+                    </button>
+                  </form>
                 </div>
               ) : null}
             </div>
@@ -257,39 +323,28 @@ export function AppShell({ children, demo }: { children: ReactNode; demo: boolea
       <dialog
         ref={dlgBusqueda}
         aria-labelledby="titulo-busqueda"
+        onClose={() => setBusquedaAbierta(false)}
         className="m-0 h-dvh max-h-none w-full max-w-none bg-superficie p-0 backdrop:bg-black/40 md:m-auto md:mt-[10vh] md:h-auto md:max-w-xl md:rounded-xl"
       >
-        <form method="dialog" className="barra-superior flex flex-col">
-          <div className="area-segura-x flex items-center gap-2 border-b border-borde py-2">
-            <h2 id="titulo-busqueda" className="sr-only">
+        <div className="barra-superior flex h-full max-h-dvh flex-col md:max-h-[70vh]">
+          <div className="area-segura-x flex items-center justify-between gap-2 pt-2">
+            <h2 id="titulo-busqueda" className="flex items-center gap-2 font-semibold">
+              <IconoBuscar className="shrink-0 text-texto-suave" />
               Búsqueda global
             </h2>
-            <IconoBuscar className="shrink-0 text-texto-suave" />
-            <label htmlFor="busqueda-global" className="sr-only">
-              Buscar por nombre, documento, historia, teléfono, diagnóstico, medicamento o texto
-              clínico
-            </label>
-            <input
-              id="busqueda-global"
-              type="search"
-              enterKeyHint="search"
-              autoComplete="off"
-              autoFocus
-              placeholder="Nombre, DNI, N.º historia, teléfono…"
-              className="min-h-tactil w-full min-w-0 bg-transparent outline-none"
-            />
             <button
-              type="submit"
+              type="button"
+              onClick={() => dlgBusqueda.current?.close()}
               className="inline-flex min-h-tactil min-w-tactil items-center justify-center rounded-lg hover:bg-fondo"
             >
               <IconoCerrar />
               <span className="sr-only">Cerrar búsqueda</span>
             </button>
           </div>
-          <p className="area-segura-x py-6 text-center text-texto-suave">
-            La búsqueda se habilita en la Fase 1, con inicio de sesión y permisos por rol.
-          </p>
-        </form>
+          {busquedaAbierta ? (
+            <BusquedaGlobal alNavegar={() => dlgBusqueda.current?.close()} />
+          ) : null}
+        </div>
       </dialog>
 
       {/* Ayuda de atajos */}

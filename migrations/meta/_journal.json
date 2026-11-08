@@ -15,6 +15,27 @@
       "when": 1794061433706,
       "tag": "0001_base_consultorio_paciente",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794066462250,
+      "tag": "0002_nucleo_clinico",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1794066468139,
+      "tag": "0003_reglas_integridad",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1794085192420,
+      "tag": "0004_dispositivo_confiable",
+      "breakpoints": true
     }
   ]
 }

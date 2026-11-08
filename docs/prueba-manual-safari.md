@@ -29,6 +29,7 @@ Registro por fase:
 - [ ] Al enfocar un campo, Safari **no** hace zoom automático.
 - [ ] Al abrir el teclado, el campo enfocado queda visible y la navegación inferior se oculta.
 - [ ] Documento: teclado numérico. Teléfono: teclado telefónico. Correo: teclado con `@`. Importe: teclado decimal.
+- [ ] Con un campo enfocado, tocar un botón situado justo encima del borde inferior (p. ej. «Subir» en Adjuntos o «Guardar») lo activa a la primera; la navegación inferior no aparece bajo el dedo. (La emulación automática de WebKit no puede comprobar este caso.)
 - [ ] La tecla "Buscar" del teclado aparece en la búsqueda global.
 - [ ] La búsqueda global ocupa toda la pantalla en iPhone y se cierra con el botón ✕.
 

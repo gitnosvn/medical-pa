@@ -1,0 +1,65 @@
+/**
+ * Autorización por roles, aplicada en el servidor. La interfaz solo oculta lo
+ * que el servidor ya prohíbe; nunca es la única barrera.
+ */
+export type Rol = "PROFESIONAL" | "ASISTENTE" | "ADMIN";
+
+export const PERMISOS = [
+  "paciente.leer", // identidad, contacto, responsables
+  "paciente.editar",
+  "alertas.leer", // alergias y riesgos (seguridad del paciente)
+  "alertas.escribir", // registrar alergias y riesgos (también en admisión)
+  "clinico.leer", // antecedentes completos, atenciones, diagnósticos, adjuntos clínicos
+  "clinico.escribir", // crear/editar borradores, antecedentes
+  "atencion.firmar", // firmar y corregir (requiere colegiatura)
+  "adjunto.subir",
+  "adjunto.retirar",
+  "paciente.exportar",
+  "auditoria.leer",
+  "usuarios.gestionar",
+  "config.gestionar",
+  "incidentes.gestionar",
+] as const;
+
+export type Permiso = (typeof PERMISOS)[number];
+
+const POR_ROL: Record<Rol, Permiso[]> = {
+  PROFESIONAL: [
+    "paciente.leer",
+    "paciente.editar",
+    "alertas.leer",
+    "alertas.escribir",
+    "clinico.leer",
+    "clinico.escribir",
+    "atencion.firmar",
+    "adjunto.subir",
+    "adjunto.retirar",
+    "paciente.exportar",
+  ],
+  ASISTENTE: [
+    "paciente.leer",
+    "paciente.editar",
+    "alertas.leer",
+    "alertas.escribir",
+    "adjunto.subir",
+  ],
+  ADMIN: ["auditoria.leer", "usuarios.gestionar", "config.gestionar", "incidentes.gestionar"],
+};
+
+export interface OpcionesPermisos {
+  /** configuracion.asistente_ve_clinico: lectura clínica para el Asistente. */
+  asistenteVeClinico?: boolean;
+}
+
+export function permisosDe(roles: readonly Rol[], opciones: OpcionesPermisos = {}): Set<Permiso> {
+  const p = new Set<Permiso>();
+  for (const r of roles) for (const x of POR_ROL[r]) p.add(x);
+  if (opciones.asistenteVeClinico && roles.includes("ASISTENTE")) p.add("clinico.leer");
+  return p;
+}
+
+export const ETIQUETA_ROL: Record<Rol, string> = {
+  PROFESIONAL: "Profesional",
+  ASISTENTE: "Asistente",
+  ADMIN: "Administrador",
+};

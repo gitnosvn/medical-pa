@@ -25,3 +25,16 @@ export async function runMigrations(url: string): Promise<void> {
     await database.$client.end();
   }
 }
+
+/** Fija la contraseña del rol de aplicación (no se guarda en las migraciones). */
+export async function fijarPasswordApp(urlAdmin: string, password: string): Promise<void> {
+  if (password.length < 16) throw new Error("APP_DB_PASSWORD debe tener al menos 16 caracteres");
+  const admin = postgres(urlAdmin, { max: 1, onnotice: () => {} });
+  try {
+    const [fila] = await admin<{ sql: string }[]>`
+      SELECT format('ALTER ROLE clinico_app WITH LOGIN PASSWORD %L', ${password}::text) AS sql`;
+    await admin.unsafe(fila!.sql);
+  } finally {
+    await admin.end();
+  }
+}

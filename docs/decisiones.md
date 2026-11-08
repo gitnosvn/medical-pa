@@ -147,3 +147,111 @@ En la Fase 0 no hay service worker. Cuando se añada en la Fase 2:
 ## DEC-016 · Inicialización de Garage
 
 La espera inicial usa `/v2/GetClusterStatus`. **No** se usa `/health`, porque devuelve 503 hasta que se aplica la distribución del nodo. Tras aplicarla, se espera a que `/health` devuelva 200 (quórum disponible) antes de crear la clave y el bucket. Comprobado con Garage v2.4.1: la primera ejecución crea la distribución, la clave y el bucket; la segunda no cambia nada.
+
+---
+
+# Fase 1: base segura y núcleo clínico
+
+## DEC-017 · Autenticación: contraseña + TOTP obligatorio
+
+- La contraseña se guarda como Argon2id (64 MiB, t=3, p=1). La política exige 12 caracteres o más con al menos 3 tipos, o bien una frase de 16 caracteres o más. Rechaza contraseñas comunes y las que contienen el usuario o el nombre.
+- El segundo factor TOTP (RFC 6238) es **obligatorio**. Su secreto se guarda cifrado con AES-256-GCM, usando una clave derivada por usuario a partir de `DATA_ENCRYPTION_KEY`. Se acepta un desfase de ±30 s y un mismo código no se puede reutilizar (`totp_ultimo_epoch`).
+- Tras `LOGIN_MAX_ATTEMPTS` fallos (de contraseña o de código), la cuenta se bloquea `LOGIN_LOCK_MINUTES` minutos. El mensaje es siempre genérico, y el tiempo de respuesta se iguala con un hash ficticio para no revelar si el usuario existe.
+- **Las llaves de acceso (passkeys/WebAuthn) se dejan para más adelante.** La especificación pide "llaves de acceso o TOTP" y TOTP basta para cumplirla. Si se añaden en el futuro, convivirán con TOTP.
+- Los usuarios se crean con una contraseña temporal y un QR de TOTP que se muestran **una sola vez**. Al entrar por primera vez, el sistema obliga a cambiar la contraseña. El primer administrador se crea por CLI (`npm run usuario:crear`).
+
+## DEC-018 · Sesiones
+
+- El token tiene 32 bytes aleatorios. En la base solo se guarda su SHA-256.
+- La cookie es `HttpOnly` y `SameSite=Strict`. Con HTTPS lleva además `Secure` y el prefijo `__Host-`. Su `Max-Age` es igual a `SESSION_MAX_HOURS`, así que sobrevive al cierre del navegador (ver DEC-030).
+- La sesión se cierra por inactividad (`SESSION_IDLE_MINUTES`, 15 min por defecto), tanto en el servidor como con un temporizador en el cliente, y caduca a las `SESSION_MAX_HOURS` horas como máximo (168 h = 1 semana por defecto; antes 12 h).
+- La sesión pendiente del segundo factor dura 5 minutos.
+- `src/proxy.ts` solo comprueba que exista la cookie. La validación real se hace en cada página, acción y ruta API.
+
+## DEC-019 · Autorización en el servidor
+
+- Hay tres roles combinables: **Profesional**, **Asistente** y **Administrador**. Los permisos se definen en `src/server/permisos.ts`.
+- Cada función de datos recibe un `Contexto` y llama a `exigir(ctx, permiso)`. Si no se cumple, el intento queda en la auditoría como `DENEGADO`.
+- Por defecto, el Asistente solo ve identidad, contacto, responsables, alergias y riesgos. Puede registrar pacientes, alergias y riesgos, y subir adjuntos. Los adjuntos clínicos no los puede ver.
+- La opción `configuracion.asistente_ve_clinico` le da lectura clínica, nunca escritura.
+- El Administrador gestiona usuarios, auditoría, incidentes y configuración, pero **no accede a la historia clínica**. Si el profesional también administra, se le asignan ambos roles.
+
+## DEC-020 · Defensa en la base de datos
+
+- La app se conecta con el rol `clinico_app`, sin DDL, sin `UPDATE/DELETE/TRUNCATE` sobre `auditoria` y `version_clinica`, y sin `DELETE` sobre pacientes, antecedentes y adjuntos.
+- Las migraciones y las copias usan el rol propietario (`DATABASE_URL_ADMIN`).
+- Unos disparadores (activos incluso para el propietario) impiden:
+  - modificar la auditoría y las versiones;
+  - modificar o borrar una atención firmada y sus diagnósticos;
+  - borrar pacientes, antecedentes o adjuntos.
+  Un adjunto solo admite su retiro lógico, y una sola vez.
+- Los borradores de atención sí se pueden descartar, con motivo y auditoría.
+
+## DEC-021 · Auditoría encadenada
+
+- Cada evento recibe dentro de un disparador una `secuencia` y un `hash = SHA-256(hash_anterior | campos)`, con las inserciones serializadas por `pg_advisory_xact_lock`.
+- `auditoria_verificar()` recorre la cadena y devuelve la primera secuencia alterada. Se puede lanzar desde Ajustes › Auditoría y también la usan las copias.
+- Se registran los accesos (inicios correctos, fallidos, bloqueos y cierres), las lecturas de historias y atenciones, los cambios (solo con los **nombres** de los campos), las exportaciones, las descargas de adjuntos y la administración. Las impresiones se registrarán en la Fase 2.
+- Límite conocido: un superusuario de PostgreSQL podría desactivar los disparadores. Eso no impide la alteración, pero `auditoria_verificar()` la **detecta** (está probado). Mitigaciones: credenciales del propietario fuera del alcance de la app y copias externas que conservan el último hash.
+
+## DEC-022 · Atención firmada, inmutable y versionada
+
+- **Firmar** registra la fecha y hora, el profesional, la colegiatura y un **sello SHA-256** del contenido canónico. No es una firma digital (ver pendientes legales).
+- Para firmar hacen falta el motivo de consulta y al menos un diagnóstico CIE-10 (tipo P, D o R).
+- La firma crea la versión 1 en `version_clinica`. Cada corrección añade una versión con autor, colegiatura, fecha, motivo (10 caracteres o más) y un sello encadenado al anterior. La fila original de `atencion` nunca cambia.
+- El borrador se guarda automáticamente en el servidor (1,5 s tras el último cambio, con `Ctrl/⌘+S` y al ocultar la pestaña). El guardado cifrado sin conexión queda para la Fase 2 (DEC-013).
+
+## DEC-023 · Adjuntos
+
+- El tipo se detecta por la firma de bytes (JPEG, PNG, WEBP, HEIC, PDF). Se rechazan SVG, HTML y ejecutables aunque tengan otra extensión.
+- El tamaño máximo es `ADJUNTO_MAX_MB`, y se guarda el SHA-256 del original.
+- Cada objeto se **cifra con AES-256-GCM** usando una clave derivada por adjunto, porque Garage no cifra en reposo. Al descargarlo se comprueba el SHA-256.
+- Las descargas usan un enlace temporal firmado (HMAC, `ADJUNTO_ENLACE_SEGUNDOS`) ligado al usuario, **y además** exigen sesión y permiso. Se sirven con `Cache-Control: no-store`, `nosniff` y `CSP: sandbox`.
+- El retiro es lógico: el objeto se conserva.
+
+## DEC-024 · CSRF
+
+- Las acciones de servidor dependen de la verificación de `Origin`/`Host` de Next.js.
+- Las rutas API que modifican datos comprueban `Origin` explícitamente (`origenValido`), además de la cookie `SameSite=Strict`. Hay una prueba e2e de que una petición de otro origen recibe 403.
+
+## DEC-025 · Búsqueda clínica con permisos
+
+- La búsqueda global consulta identidad para cualquier usuario con `paciente.leer`.
+- Diagnósticos (código o descripción), texto clínico (borrador o firma original y correcciones posteriores) y antecedentes (incluida la medicación habitual) solo se consultan con `clinico.leer`. El filtro se aplica **en el servidor**.
+- Los fragmentos se generan con `ts_headline`, marcando las coincidencias con «».
+
+## DEC-026 · CIE-10
+
+No hay una fuente con licencia verificable a la mano. Por eso se incluye un **importador** con modo de prueba e informe de errores por línea (`npm run cie10:importar -- archivo.csv --fuente "…"`, que solo escribe con `--aplicar`) y **38 códigos de prueba** en `datos-prueba/cie10-prueba.csv`, con la fuente `datos de prueba (no oficial)`. Nunca se borran códigos, porque pueden estar en uso.
+
+## DEC-027 · Copias de seguridad
+
+- El servicio `copias` (restic 0.19.1 y `pg_dump` 18.6) se ejecuta cada día a las `COPIAS_HORA` (hora de Lima). Hace un `pg_dump` en formato custom, copia los objetos (ya cifrados) y genera un `manifiesto.json` con filas y MD5 por tabla, SHA-256 por objeto y el último hash de la auditoría.
+- Retención: 14 diarias, 8 semanales y 24 mensuales, agrupadas por host y etiquetas. Después se ejecuta `restic check`.
+- `npm run copias:verificar` restaura en una base **aparte** y compara todo con el manifiesto. Se comprobó el 2026-11-07 con 457 filas, 43 objetos y 323 eventos de auditoría.
+- `RESTIC_PASSWORD` y `DATA_ENCRYPTION_KEY` **no están en la copia**. Sin `DATA_ENCRYPTION_KEY`, los adjuntos restaurados son ilegibles: hay que custodiarla aparte (ver `docs/operacion.md`).
+
+## DEC-028 · Exportación por paciente
+
+La exportación JSON (`sistema-clinico/paciente/v1`) incluye identidad, responsables, antecedentes, atenciones con **todas** sus versiones y diagnósticos, y los metadatos de los adjuntos con su SHA-256. La genera el Profesional y queda auditada. La versión en PDF llega con la generación de documentos en la Fase 2.
+
+## DEC-029 · Navegación inferior y teclado virtual
+
+Al salir de un campo, la navegación inferior reaparece con 400 ms de retraso, para que no quede bajo el dedo justo cuando se toca un botón cercano al borde. En la emulación de WebKit para iPhone, los clics en los últimos ~44 px del viewport no llegan al botón aunque esté bajo el punto. La prueba e2e centra el botón antes de tocarlo y este caso se verifica en un iPhone real (`docs/prueba-manual-safari.md`).
+
+## DEC-030 · Dispositivo de confianza y sesión de una semana (2026-11-07)
+
+A petición del usuario, el código TOTP se pide **una vez por dispositivo** y la sesión dura **1 semana** por defecto. Las dos cosas son configurables.
+
+- Tras un TOTP correcto, el navegador recibe la cookie `__Host-dispositivo`: `HttpOnly`, `SameSite=Strict`, `Max-Age` = `MFA_DISPOSITIVO_DIAS` (365 por defecto; `0` = pedir el código siempre). La base solo guarda el SHA-256 del token (`dispositivo_confiable`), junto con el agente, la IP, el último uso y el vencimiento.
+- **La contraseña se sigue pidiendo siempre.** En un dispositivo de confianza, la contraseña correcta activa la sesión sin código. La auditoría lo registra como `LOGIN_OK` con `segundoFactor: "dispositivo_confiable"`. Los intentos fallidos y el bloqueo funcionan igual.
+- Un token solo sirve para su usuario. Un mismo navegador puede guardar hasta 5 tokens, por ejemplo en un equipo compartido por varias personas.
+- Revocación automática (`DISPOSITIVOS_REVOCADOS` en la auditoría):
+  - al restablecer el acceso, desde Ajustes o con `npm run usuario:restablecer`;
+  - al desactivar el usuario;
+  - al cambiar la contraseña, salvo el dispositivo desde el que se cambia.
+- **La inactividad sigue cerrando la sesión** (`SESSION_IDLE_MINUTES`), como exige la especificación. El usuario eligió mantenerla. En un dispositivo de confianza, volver a entrar solo pide la contraseña.
+- Riesgo aceptado: quien tenga el dispositivo **y** la contraseña entra sin el segundo factor. Mitigaciones:
+  - el cierre por inactividad;
+  - la revocación descrita arriba;
+  - poner `MFA_DISPOSITIVO_DIAS=0` en equipos compartidos o de uso público.

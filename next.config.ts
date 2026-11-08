@@ -19,6 +19,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Solo en `next dev`: permite abrir el servidor de desarrollo por un túnel de Cloudflare.
+  allowedDevOrigins: ["*.trycloudflare.com"],
   // Imagen Docker: salida autónoma. Local/e2e: `next start` normal.
   output: process.env.BUILD_STANDALONE === "1" ? "standalone" : undefined,
   poweredByHeader: false,

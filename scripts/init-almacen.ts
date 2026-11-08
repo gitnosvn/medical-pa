@@ -83,17 +83,20 @@ if (!(await api("GET", `/v2/GetKeyInfo?id=${KEY_ID}`))) {
   console.info("Garage: clave importada.");
 }
 
-// 3. Bucket privado y permisos.
-let bucket = await api<{ id: string }>("GET", `/v2/GetBucketInfo?globalAlias=${BUCKET}`);
-if (!bucket) {
-  bucket = await api<{ id: string }>("POST", "/v2/CreateBucket", { globalAlias: BUCKET });
-  console.info(`Garage: bucket "${BUCKET}" creado.`);
+// 3. Buckets privados (aplicación y, fuera de producción, pruebas) y permisos.
+const buckets = [BUCKET, process.env.S3_BUCKET_TEST].filter((b): b is string => !!b);
+for (const nombre of buckets) {
+  let bucket = await api<{ id: string }>("GET", `/v2/GetBucketInfo?globalAlias=${nombre}`);
+  if (!bucket) {
+    bucket = await api<{ id: string }>("POST", "/v2/CreateBucket", { globalAlias: nombre });
+    console.info(`Garage: bucket "${nombre}" creado.`);
+  }
+  await api("POST", "/v2/AllowBucketKey", {
+    bucketId: bucket!.id,
+    accessKeyId: KEY_ID,
+    permissions: { read: true, write: true, owner: false },
+  });
 }
-await api("POST", "/v2/AllowBucketKey", {
-  bucketId: bucket!.id,
-  accessKeyId: KEY_ID,
-  permissions: { read: true, write: true, owner: false },
-});
 console.info("Almacén listo.");
 
 export {};

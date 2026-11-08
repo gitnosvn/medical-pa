@@ -1,5 +1,38 @@
 import { expect, type Page } from "@playwright/test";
+import { datos } from "./datos";
 
+/** Pantallas que se validan con la sesión de la profesional. */
+export function rutasProfesional(): string[] {
+  const d = datos();
+  return [
+    "/hoy",
+    "/agenda",
+    "/pacientes",
+    "/pacientes?q=huaman",
+    "/pacientes/nuevo",
+    `/pacientes/${d.pacientes.adulto}`,
+    `/pacientes/${d.pacientes.adulto}?tab=antecedentes`,
+    `/pacientes/${d.pacientes.adulto}?tab=adjuntos`,
+    `/pacientes/${d.pacientes.adulto}?tab=datos`,
+    `/pacientes/${d.pacientes.menor}?tab=datos`,
+    `/atenciones/${d.atenciones.firmada}`,
+    `/atenciones/${d.atenciones.borrador}`,
+    "/caja",
+    "/ajustes",
+    "/ajustes/sistema-diseno",
+  ];
+}
+
+/** Pantallas de administración (sesión del administrador). */
+export const RUTAS_ADMIN = [
+  "/ajustes",
+  "/ajustes/usuarios",
+  "/ajustes/auditoria",
+  "/ajustes/incidentes",
+  "/ajustes/consultorio",
+];
+
+/** Para compatibilidad con pruebas de la Fase 0. */
 export const RUTAS = [
   "/hoy",
   "/agenda",
@@ -30,7 +63,9 @@ export async function controlesTactiles(page: Page) {
   const pequenos = await page.evaluate((min) => {
     const sel =
       "a[href], button, select, textarea, summary, [role='button'], " +
-      "input:not([type='hidden']):not(.sr-only), label:has(> input.sr-only)";
+      "input:not([type='hidden']):not(.sr-only):not([type='checkbox']):not([type='radio']), " +
+      // Casillas y archivos: el objetivo táctil es la etiqueta que los envuelve.
+      "label:has(> input.sr-only), label:has(input[type='checkbox']), label:has(input[type='radio'])";
     const fallos: string[] = [];
     for (const el of Array.from(document.querySelectorAll<HTMLElement>(sel))) {
       if (el.classList.contains("sr-only") && !el.matches(":focus")) continue;

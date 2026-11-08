@@ -26,12 +26,23 @@
     "dev:up": "node scripts/dev-up.mjs",
     "dev:down": "docker compose down",
     "dev:reset": "docker compose down -v && npm run dev:up",
-    "ci": "node scripts/ci.mjs"
+    "ci": "node scripts/ci.mjs",
+    "usuario:crear": "docker compose run --rm init npx tsx scripts/usuario-crear.ts",
+    "cie10:importar": "tsx scripts/cie10-importar.ts",
+    "copias:ahora": "docker compose run --rm copias npx tsx scripts/copias/respaldar.ts",
+    "copias:verificar": "docker compose run --rm copias sh -c \"npx tsx scripts/copias/respaldar.ts && npx tsx scripts/copias/restaurar.ts --verificar\"",
+    "copias:listar": "docker compose run --rm copias restic snapshots",
+    "demo:paciente": "tsx --env-file=.env scripts/demo-paciente.ts",
+    "usuario:restablecer": "tsx --env-file=.env scripts/usuario-restablecer.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1155.0",
+    "@node-rs/argon2": "2.2.2",
     "drizzle-orm": "0.45.4",
     "next": "16.4.5",
+    "otplib": "13.5.0",
     "postgres": "3.4.9",
+    "qrcode": "1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"
@@ -41,6 +52,7 @@
     "@playwright/test": "1.64.1",
     "@tailwindcss/postcss": "4.3.3",
     "@types/node": "24.19.2",
+    "@types/qrcode": "1.5.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "drizzle-kit": "0.31.11",

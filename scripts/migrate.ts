@@ -1,12 +1,16 @@
-import { ensureDatabase, runMigrations } from "../src/db/migrar";
+import { ensureDatabase, fijarPasswordApp, runMigrations } from "../src/db/migrar";
 
-const url = process.env.DATABASE_URL;
-if (!url) throw new Error("DATABASE_URL no definida");
+/** Aplica migraciones con el rol propietario y prepara el rol de la aplicación. */
+const url = process.env.DATABASE_URL_ADMIN;
+const appPassword = process.env.APP_DB_PASSWORD;
+if (!url) throw new Error("DATABASE_URL_ADMIN no definida");
+if (!appPassword) throw new Error("APP_DB_PASSWORD no definida");
 
 await runMigrations(url);
-console.log("Migraciones aplicadas.");
+await fijarPasswordApp(url, appPassword);
+console.log("Migraciones aplicadas y rol de aplicación preparado.");
 
-const testUrl = process.env.DATABASE_URL_TEST;
+const testUrl = process.env.DATABASE_URL_TEST_ADMIN;
 if (testUrl && process.env.NODE_ENV !== "production") {
   await ensureDatabase(testUrl);
   await runMigrations(testUrl);

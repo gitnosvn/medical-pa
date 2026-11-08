@@ -27,9 +27,14 @@ export const envSchema = z.object({
 
   SESSION_SECRET: z.string().min(32),
   DATA_ENCRYPTION_KEY: z.string().min(1),
-  SESSION_IDLE_MINUTES: z.coerce.number().int().min(1).max(120).default(15),
+  SESSION_IDLE_MINUTES: z.coerce.number().int().min(1).max(1440).default(15),
   LOGIN_MAX_ATTEMPTS: z.coerce.number().int().min(3).max(20).default(5),
   LOGIN_LOCK_MINUTES: z.coerce.number().int().min(1).default(15),
+  SESSION_MAX_HOURS: z.coerce.number().int().min(1).max(720).default(168),
+  MFA_DISPOSITIVO_DIAS: z.coerce.number().int().min(0).max(730).default(365),
+
+  ADJUNTO_MAX_MB: z.coerce.number().int().min(1).max(100).default(20),
+  ADJUNTO_ENLACE_SEGUNDOS: z.coerce.number().int().min(10).max(900).default(120),
 
   RETENTION_YEARS: z.coerce
     .number()

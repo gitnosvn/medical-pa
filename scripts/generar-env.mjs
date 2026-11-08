@@ -11,8 +11,10 @@ if (existsSync(".env")) {
 
 const hex = (n) => randomBytes(n).toString("hex");
 const pgPass = hex(24);
+const appPass = hex(24);
 const values = {
   POSTGRES_PASSWORD: pgPass,
+  APP_DB_PASSWORD: appPass,
   S3_ACCESS_KEY: `GK${hex(12)}`,
   S3_SECRET_KEY: hex(32),
   GARAGE_RPC_SECRET: hex(32),
@@ -29,8 +31,9 @@ const out = readFileSync(".env.example", "utf8")
     if (!m) return line;
     const [, key, value] = m;
     if (key in values) return `${key}=${values[key]}`;
-    if (key.startsWith("DATABASE_URL"))
-      return `${key}=${value.replace("cambiar-postgres", pgPass)}`;
+    if (key.startsWith("DATABASE_URL")) {
+      return `${key}=${value.replace("cambiar-postgres", pgPass).replace("cambiar-app-db", appPass)}`;
+    }
     return line;
   })
   .join("\n");

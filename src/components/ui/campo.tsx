@@ -7,7 +7,16 @@ import { useId, type ComponentProps } from "react";
  * - email: teclado de correo.
  * - importe: teclado decimal (soles).
  */
-export type TipoCampo = "texto" | "documento" | "telefono" | "email" | "importe" | "fecha" | "hora";
+export type TipoCampo =
+  | "texto"
+  | "documento"
+  | "telefono"
+  | "email"
+  | "importe"
+  | "fecha"
+  | "hora"
+  | "fechaHora"
+  | "password";
 
 const atributos: Record<TipoCampo, ComponentProps<"input">> = {
   texto: { type: "text" },
@@ -23,6 +32,8 @@ const atributos: Record<TipoCampo, ComponentProps<"input">> = {
   importe: { type: "text", inputMode: "decimal", autoComplete: "off", placeholder: "0.00" },
   fecha: { type: "date" },
   hora: { type: "time", step: 300 },
+  fechaHora: { type: "datetime-local" },
+  password: { type: "password", autoCapitalize: "none", spellCheck: false },
 };
 
 export function Campo({
