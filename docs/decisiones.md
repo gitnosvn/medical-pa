@@ -312,3 +312,82 @@ Un solo módulo para laboratorio, imagen y anatomía patológica: solicitud (con
 ## DEC-039 · Referrer-Policy `same-origin` (2026-11-08)
 
 El usuario cambió `Referrer-Policy` de `no-referrer` a `same-origin` en `next.config.ts`. Dentro del propio sistema se envía el origen de la página anterior; a cualquier otro sitio **no se envía nada**, de modo que las URL (que contienen identificadores de pacientes) nunca salen del sistema. La prueba de cabeceras (`tests/e2e/shell.spec.ts`) comprueba este valor. `allowedDevOrigins` incluye además una IP de la red local para usar `next dev` desde otros dispositivos; solo afecta al servidor de desarrollo.
+
+## DEC-040 · Importes y saldos (Fase 3)
+
+- Todos los importes se guardan en **céntimos enteros** (`integer`) y se convierten desde lo que escribe el usuario («80», «80.50», «1 234,50», «S/ 20») con `aCentimos`. No se usan números con decimales en ningún cálculo.
+- **El saldo nunca se guarda**: se calcula como total − pagos válidos (vista `cobro_saldo`). Así no puede desfasarse. Una prueba de integración hace 40 operaciones aleatorias (cobros, pagos y anulaciones) y comprueba que el saldo de cada cobro, la suma de saldos y el saldo del paciente coinciden con lo esperado.
+- La base impide **pagar más que el saldo**: el disparador del pago bloquea el cobro (`FOR UPDATE`), así que tampoco lo permiten dos pagos simultáneos.
+- El total de un cobro o presupuesto debe ser igual a la suma de sus líneas. Lo comprueba una restricción diferida al confirmar la transacción. Cada línea cumple `importe = cantidad × precio − descuento`.
+
+## DEC-041 · Cobros, pagos y anulaciones
+
+- Un cobro tiene líneas (acto del catálogo o concepto libre, cantidad, precio y descuento) y un pagador: el paciente o una aseguradora.
+- Las **líneas no se modifican** después de crear el cobro. Para corregirlo se anula y se crea otro.
+- Pagos parciales en varios medios: efectivo, tarjeta, Yape/Plin, transferencia u otro, con referencia opcional.
+- **Nada se borra.** Los pagos, los cobros y los comprobantes solo se anulan, una vez y con motivo, que queda en la auditoría. Un cobro con pagos vigentes no se puede anular: primero se anulan los pagos.
+- Permisos: el Asistente cobra y registra pagos y comprobantes. Anular es del Profesional (`caja.anular`). Los reportes son del Profesional. El Administrador gestiona las tarifas y no ve la caja.
+- Si al crear un cobro falla el pago inicial (por ejemplo, porque supera el total), el cobro se conserva y se avisa en su página, para no duplicarlo al reintentar.
+
+## DEC-042 · Comprobantes externos (SUNAT)
+
+El sistema **no emite** comprobantes. Cada cobro puede vincularse a uno o más comprobantes emitidos en SUNAT (tipo, serie, número, fecha e importe). La base impide registrar dos veces el mismo tipo + serie + número. El tipo por defecto es `configuracion.comprobante_tipo_defecto`. La constancia de cobro en PDF dice expresamente que **no es un comprobante de pago**. El reporte de comprobantes sirve para conciliar con SUNAT. Sigue pendiente el punto 5 de los pendientes legales.
+
+## DEC-043 · Tarifas y aseguradoras
+
+- Catálogo de actos (código y nombre) y tarifas por acto: particulares (sin aseguradora) o por aseguradora, con vigencia por fechas. La base impide vigencias solapadas para el mismo acto y pagador (`EXCLUDE` con `daterange`).
+- **Las tarifas no se editan.** Al registrar una nueva, la anterior se cierra el día previo. Los cobros ya hechos conservan su precio, porque se guarda en la línea.
+- Precio de un acto: el de la aseguradora si existe; si no, el particular. El precio se puede cambiar en la línea, por ejemplo para cortesías o ajustes.
+- Los actos, tarifas y aseguradoras de la semilla son **ficticios**.
+
+## DEC-044 · Presupuestos
+
+Tienen líneas, vigencia y estado (vigente, aceptado, rechazado o anulado). El estado «vencido» se calcula a partir de la fecha. No se modifican. Al aceptarlo se genera un cobro con las mismas líneas e importes, y el presupuesto guarda el cobro generado. Se imprimen en PDF.
+
+## DEC-045 · Reportes
+
+Se calculan desde los registros, sin totales almacenados:
+- ingresos por día y medio;
+- cuentas por cobrar con antigüedad (0–30, 31–60, 61–90 y más de 90 días), por paciente y por aseguradora;
+- facturación por acto;
+- comprobantes registrados.
+
+Todos se pueden exportar en **CSV** (`;`, UTF-8 con BOM para Excel), con protección contra la inyección de fórmulas. Una prueba comprueba que los reportes cuadran entre sí: facturado = cobrado + pendiente, la suma por acto da lo facturado, la suma de cuentas por cobrar da lo pendiente y la caja del día coincide con los ingresos. Cada consulta de reporte queda en la auditoría.
+
+## DEC-046 · Registro profesional en documentos (2026-11-08)
+
+A petición del usuario, los documentos muestran el registro profesional completo en lugar de «Colegiatura 35132»: **siglas del colegio + N.° de colegiatura + RNE**, por ejemplo `CMP35132-RNE28290`.
+
+- El usuario tiene `colegio` (por defecto `CMP`; configurable para otras profesiones: COP, CEP…), `colegiatura` y `rne` (Registro Nacional de Especialista, opcional). Se editan en **Ajustes › Usuarios › Editar datos** o con `npm run usuario:crear -- … --colegiatura 35132 --rne 28290`.
+- La sesión compone el registro y **es lo que queda sellado** al firmar atenciones o emitir recetas y documentos. Un cambio posterior del RNE no altera lo ya emitido.
+- Los registros antiguos que solo tienen el número se muestran como `CMP` + número.
+- La plantilla base de consentimiento pasó a la versión 2 («el profesional X (CMP…-RNE…)»). La versión 1 se conserva.
+
+
+## DEC-047 · Orden de la consulta y receta dentro de la atención (2026-11-08)
+
+A petición del usuario, la pantalla de la atención sigue el orden de trabajo de la consulta. Es el mismo orden funcional descrito en `analisis-clinic.md` §3.2, sin reutilizar pantallas ni textos del programa anterior:
+
+1. **Historia clínica y exploración**: tipo de atención, tiempo de enfermedad, motivo, relato y anamnesis, signos vitales, funciones biológicas y examen físico.
+2. **Diagnóstico (CIE-10)**.
+3. **Tratamiento**: plan e indicaciones.
+4. **Receta**.
+5. **Seguimiento**: próxima cita.
+
+Debajo quedan los adjuntos, los estudios, los documentos y el cobro.
+
+- **Receta en la consulta:** «Crear receta» genera el borrador vinculado a la atención y lo edita en la misma pantalla. Se buscan medicamentos, se aplican plantillas, se completan las líneas y se emite sin salir de la atención. Las recetas emitidas se listan con su PDF.
+- **Autoguardado:** antes de enviar otro formulario de la página, como «Crear receta», la atención guarda lo pendiente.
+- **Solo lectura:** la vista de una atención firmada usa los mismos grupos, con la receta a continuación.
+- **Detalle técnico:** los campos de la atención se asocian a su formulario con el atributo HTML `form`. Así la receta, que tiene sus propios formularios, puede ir entre el tratamiento y el seguimiento sin anidar formularios.
+
+## DEC-048 · Admisión sin cita (2026-11-08)
+
+Los pacientes pueden atenderse según llegan, sin reserva.
+
+- **Dónde:** **Hoy › Admitir sin cita**, el botón de la ficha o `/agenda/admision`. Se elige un paciente existente o se registra uno nuevo; «Registrar y admitir» vuelve a la admisión con él elegido.
+- **Qué registra:** se crea una cita con `sin_reserva = true`, en estado «Llegó», con la hora de llegada. Aparece en **En el consultorio** marcada como «sin cita» y sigue el flujo normal: Atender, firmar, atendida y cobro.
+- **Sin horario reservado:** una admisión es un turno de la sala de espera, no reserva horario. Queda fuera de la restricción de solapes (migración 0012) y no genera recordatorios. Las citas reservadas siguen sin poder solaparse.
+- **Sin duplicados:** se rechaza si el paciente ya está en el consultorio. Si tiene cita reservada hoy, se pide marcar «Llegó» en esa cita.
+- **Atender en el acto:** el profesional que se elige a sí mismo puede pulsar **«Admitir y atender ahora»**, que abre la atención en el momento.
+- **Permisos y auditoría:** requiere `agenda.gestionar` (profesional y asistente). Queda auditado como `ADMISION_SIN_CITA`.

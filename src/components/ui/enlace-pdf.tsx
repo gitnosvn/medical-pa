@@ -12,7 +12,7 @@ export function EnlacePdf({
   variante = "secundario",
   className = "",
 }: {
-  tipo: "receta" | "atencion" | "documento" | "estudio" | "paciente";
+  tipo: "receta" | "atencion" | "documento" | "estudio" | "paciente" | "cobro" | "presupuesto";
   id: string;
   children?: ReactNode;
   variante?: "primario" | "secundario" | "fantasma";

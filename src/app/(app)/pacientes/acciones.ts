@@ -36,6 +36,21 @@ export async function accionCrearPaciente(_: EstadoAccion, fd: FormData): Promis
   redirect(`/pacientes/${id}`);
 }
 
+/** Alta desde «Admisión sin cita»: al registrar, vuelve a la admisión con el paciente elegido. */
+export async function accionCrearPacienteYAdmitir(
+  _: EstadoAccion,
+  fd: FormData,
+): Promise<EstadoAccion> {
+  const datos = datosPaciente(fd);
+  let id = "";
+  const r = await ejecutar(async () => {
+    const ctx = await exigirContexto();
+    id = await crearPaciente(ctx, datos);
+  }, datos);
+  if (r.error) return r;
+  redirect(`/agenda/admision?paciente=${id}`);
+}
+
 export async function accionEditarPaciente(
   id: string,
   _: EstadoAccion,

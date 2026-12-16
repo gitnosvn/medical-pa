@@ -26,6 +26,7 @@ export interface DatosE2E {
     documento: string;
     documentoConsentimiento: string;
   };
+  fase3: { cobro: string; presupuesto: string };
 }
 
 export function datos(): DatosE2E {

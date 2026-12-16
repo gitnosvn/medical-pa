@@ -1,8 +1,8 @@
 import { and, asc, desc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { z } from "zod";
 import { cita, configuracion, listaEspera, paciente, recordatorio, usuario } from "@/db/schema";
-import { esFechaIso, esHora, localAInstante } from "@/lib/agenda-fechas";
-import { nombreCompleto } from "@/lib/formato";
+import { esFechaIso, esHora, horaLocal, localAInstante, rangoDias } from "@/lib/agenda-fechas";
+import { hoyISO, nombreCompleto } from "@/lib/formato";
 import { auditarCtx, ErrorNoEncontrado, ErrorValidacion, exigir, type Contexto } from "../contexto";
 import { cancelarRecordatorios, programarRecordatorio } from "../recordatorios/recordatorios";
 import { crearBorrador } from "./atenciones";
@@ -282,6 +282,81 @@ export async function atenderCita(ctx: Contexto, id: string): Promise<string> {
   return atencionId;
 }
 
+export const admisionEsquema = z.object({
+  pacienteId: z.uuid({ message: "Elige un paciente" }),
+  profesionalId: z.uuid({ message: "Elige un profesional" }),
+  motivo: textoOpc(200),
+  notas: textoOpc(1000),
+});
+
+/**
+ * Admisión sin cita: el paciente llega sin reserva y pasa directamente a la
+ * sala de espera («Llegó») del profesional elegido. Queda como una cita con
+ * `sinReserva`, que no bloquea horario ni genera recordatorios.
+ */
+export async function admitirSinCita(ctx: Contexto, entrada: unknown): Promise<string> {
+  await exigir(ctx, "agenda.gestionar", { accion: "ADMISION_SIN_CITA" });
+  const a = validar(admisionEsquema, entrada);
+  await exigirProfesionalActivo(ctx, a.profesionalId);
+  const [p] = await ctx.db
+    .select({ id: paciente.id })
+    .from(paciente)
+    .where(eq(paciente.id, a.pacienteId));
+  if (!p) throw new ErrorNoEncontrado("Paciente");
+
+  // Evita duplicados: ya está en el consultorio o tiene cita hoy.
+  const { desde, hasta } = rangoDias(hoyISO());
+  const hoy = await ctx.db
+    .select({ id: cita.id, estado: cita.estado, inicio: cita.inicio, sinReserva: cita.sinReserva })
+    .from(cita)
+    .where(
+      and(
+        eq(cita.pacienteId, a.pacienteId),
+        gte(cita.inicio, desde),
+        lt(cita.inicio, hasta),
+        inArray(cita.estado, ["PROGRAMADA", "CONFIRMADA", "EN_ESPERA", "EN_ATENCION"]),
+      ),
+    );
+  const presente = hoy.find((c) => c.estado === "EN_ESPERA" || c.estado === "EN_ATENCION");
+  if (presente) {
+    throw new ErrorValidacion(
+      "El paciente ya está en el consultorio (sala de espera o en atención).",
+    );
+  }
+  const reservada = hoy.find((c) => c.estado === "PROGRAMADA" || c.estado === "CONFIRMADA");
+  if (reservada) {
+    throw new ErrorValidacion(
+      `El paciente tiene cita hoy a las ${horaLocal(reservada.inicio)}: marca «Llegó» en esa cita.`,
+    );
+  }
+
+  const inicio = new Date();
+  const fin = new Date(inicio.getTime() + (await duracionDefecto(ctx)) * 60000);
+  const [fila] = await ctx.db
+    .insert(cita)
+    .values({
+      pacienteId: a.pacienteId,
+      profesionalId: a.profesionalId,
+      inicio,
+      fin,
+      estado: "EN_ESPERA",
+      llegadaEn: inicio,
+      sinReserva: true,
+      motivo: a.motivo ?? null,
+      notas: a.notas ?? null,
+      creadoPor: ctx.usuario.id,
+    })
+    .returning({ id: cita.id });
+  await auditarCtx(ctx, {
+    accion: "ADMISION_SIN_CITA",
+    entidad: "cita",
+    entidadId: fila!.id,
+    pacienteId: a.pacienteId,
+    detalle: { profesionalId: a.profesionalId },
+  });
+  return fila!.id;
+}
+
 // ---------------------------------------------------------------------------
 // Consultas
 // ---------------------------------------------------------------------------
@@ -301,6 +376,9 @@ export interface CitaVista {
   profesionalId: string;
   profesional: string;
   motivoCancelacion: string | null;
+  /** Admisión sin cita (llegó sin reserva). */
+  sinReserva: boolean;
+  llegadaEn: Date | null;
 }
 
 const columnasCita = {
@@ -312,6 +390,8 @@ const columnasCita = {
   notas: cita.notas,
   atencionId: cita.atencionId,
   motivoCancelacion: cita.motivoCancelacion,
+  sinReserva: cita.sinReserva,
+  llegadaEn: cita.llegadaEn,
   pacienteId: paciente.id,
   nombres: paciente.nombres,
   apellido1: paciente.apellido1,
@@ -336,6 +416,8 @@ function aVista(f: FilaCita): CitaVista {
     notas: f.notas,
     atencionId: f.atencionId,
     motivoCancelacion: f.motivoCancelacion,
+    sinReserva: f.sinReserva ?? false,
+    llegadaEn: f.llegadaEn,
     pacienteId: f.pacienteId!,
     paciente: nombreCompleto({
       nombres: f.nombres!,

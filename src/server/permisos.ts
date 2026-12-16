@@ -30,6 +30,12 @@ export const PERMISOS = [
   "consentimiento.registrar", // registrar la firma (carga del escaneado)
   "medicamentos.gestionar",
   "plantillas.gestionar",
+  // Fase 3
+  "caja.leer", // cobros, pagos, saldos y presupuestos (datos económicos, no clínicos)
+  "caja.cobrar", // crear cobros y presupuestos, registrar pagos y comprobantes
+  "caja.anular", // anular cobros, pagos y comprobantes (con motivo)
+  "tarifas.gestionar", // actos, tarifas y aseguradoras
+  "reportes.leer", // reportes económicos
 ] as const;
 
 export type Permiso = (typeof PERMISOS)[number];
@@ -56,6 +62,11 @@ const POR_ROL: Record<Rol, Permiso[]> = {
     "consentimiento.registrar",
     "medicamentos.gestionar",
     "plantillas.gestionar",
+    "caja.leer",
+    "caja.cobrar",
+    "caja.anular",
+    "tarifas.gestionar",
+    "reportes.leer",
   ],
   ASISTENTE: [
     "paciente.leer",
@@ -67,6 +78,8 @@ const POR_ROL: Record<Rol, Permiso[]> = {
     "agenda.gestionar",
     "documento.administrativo",
     "consentimiento.registrar",
+    "caja.leer",
+    "caja.cobrar",
   ],
   ADMIN: [
     "auditoria.leer",
@@ -74,6 +87,7 @@ const POR_ROL: Record<Rol, Permiso[]> = {
     "config.gestionar",
     "incidentes.gestionar",
     "medicamentos.gestionar",
+    "tarifas.gestionar",
   ],
 };
 

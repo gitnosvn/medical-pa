@@ -161,6 +161,9 @@ test("registro de antecedentes desde la ficha", async ({ page }, info) => {
   const descripcion = `Hipotiroidismo (${info.project.name})`;
   await zona.getByRole("combobox", { name: "Tipo" }).selectOption("PATOLOGICO");
   await zona.getByRole("textbox", { name: "Descripción" }).fill(descripcion);
-  await zona.getByRole("button", { name: "Agregar antecedente" }).click();
+  // Centrado: en la emulación de tableta los clics junto a la navegación inferior no llegan.
+  const agregar = zona.getByRole("button", { name: "Agregar antecedente" });
+  await agregar.evaluate((x) => x.scrollIntoView({ block: "center" }));
+  await agregar.click();
   await expect(zona.getByText(descripcion).first()).toBeVisible();
 });

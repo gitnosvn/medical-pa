@@ -108,8 +108,8 @@ En cada ruta se comprueban automáticamente estos puntos: que no haya `scrollWid
 | ---- | ------------------------------------------------------- | ------------- |
 | 0    | Base del proyecto, Docker, CI local, sistema de diseño   | Completada (2026-11-07, commit e52fec7) |
 | 1    | Acceso seguro, roles, auditoría, núcleo clínico, búsqueda, copias | Completada (2026-11-08, commit aea2d1b); pendiente la prueba en Safari real |
-| 2    | Hoy, agenda, lista de espera, recordatorios, recetas, medicamentos, estudios, documentos, consentimientos, impresión | Implementada (2026-11-08), pendiente de confirmación y de la prueba en Safari real |
-| 3    | Caja, cobros, presupuestos, aseguradoras, reportes       | Pendiente     |
+| 2    | Hoy, agenda, lista de espera, recordatorios, recetas, medicamentos, estudios, documentos, consentimientos, impresión | Completada (2026-11-08, commit 8fe910b); pendiente la prueba en Safari real |
+| 3    | Caja, cobros con líneas, pagos, comprobantes externos, presupuestos, saldos, aseguradoras, tarifas, reportes | Implementada (2026-11-08), pendiente de confirmación y de la prueba en Safari real |
 | 4    | Cirugía, importador, guías de despliegue y operación     | Pendiente     |
 
 ## Secretos

@@ -1,7 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState, useTransition } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { Boton } from "@/components/ui/boton";
 import { Campo } from "@/components/ui/campo";
 import { AreaTexto, AvisoFormulario, Selector } from "@/components/ui/formulario";
@@ -27,15 +35,54 @@ function imc(peso?: number | null, talla?: number | null) {
   return Math.round((peso / (talla / 100) ** 2) * 10) / 10;
 }
 
-/** Campos de la atención (compartidos por el borrador y la corrección). */
+/** Bloque numerado de la consulta (mismo aspecto en borrador y corrección). */
+export function SeccionConsulta({
+  id,
+  titulo,
+  children,
+  onInput,
+}: {
+  id: string;
+  titulo: string;
+  children: ReactNode;
+  onInput?: () => void;
+}) {
+  return (
+    <section
+      id={id}
+      aria-labelledby={`${id}-titulo`}
+      className="flex min-w-0 scroll-mt-32 flex-col gap-4 rounded-xl border border-borde bg-superficie p-4"
+      onInput={onInput}
+    >
+      <h2 id={`${id}-titulo`} className="text-lg font-semibold">
+        {titulo}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * Campos de la atención (compartidos por el borrador y la corrección), en el
+ * orden de la consulta: 1. historia clínica y exploración, 2. diagnóstico,
+ * 3. tratamiento, 4. receta y, al final, el seguimiento. Con `form`, los
+ * campos se asocian a ese formulario aunque estén fuera de él (así la receta,
+ * que tiene sus propios formularios, puede ir justo después del tratamiento).
+ */
 export function CamposAtencion({
   c,
   error,
   onCambio,
+  form,
+  diagnosticos,
+  receta,
 }: {
   c: ContenidoFirmado;
   error?: Record<string, string>;
   onCambio?: () => void;
+  form?: string;
+  diagnosticos?: ReactNode;
+  receta?: ReactNode;
 }) {
   const sv = c.signosVitales ?? {};
   const [peso, setPeso] = useState<string>(sv.peso?.toString() ?? "");
@@ -43,136 +90,142 @@ export function CamposAtencion({
   const valorImc = imc(Number(peso) || null, Number(talla) || null);
   const n = (k: keyof NonNullable<ContenidoFirmado["signosVitales"]>) => sv[k]?.toString() ?? "";
   return (
-    <div className="flex flex-col gap-4" onInput={onCambio}>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Selector
-          etiqueta="Tipo de atención"
-          name="tipo"
-          defaultValue={c.tipo}
-          opciones={[
-            ["CONSULTA", "Consulta"],
-            ["CONTROL", "Control"],
-          ]}
-          onChange={onCambio}
-        />
-        <Campo
-          etiqueta="Tiempo de enfermedad"
-          name="tiempoEnfermedad"
-          defaultValue={c.tiempoEnfermedad ?? ""}
-          placeholder="Ej.: 3 días"
-        />
-      </div>
-      <AreaTexto
-        etiqueta="Motivo de consulta"
-        name="motivo"
-        defaultValue={c.motivo ?? ""}
-        rows={2}
-        required
-        error={error?.motivo}
-      />
-      <AreaTexto
-        etiqueta="Relato / anamnesis"
-        name="anamnesis"
-        defaultValue={c.anamnesis ?? ""}
-        rows={4}
-      />
-      <AreaTexto
-        etiqueta="Funciones biológicas"
-        name="funcionesBiologicas"
-        defaultValue={c.funcionesBiologicas ?? ""}
-        rows={2}
-        placeholder="Apetito, sed, sueño, orina, deposiciones…"
-      />
-      <fieldset className="min-w-0">
-        <legend className="mb-2 font-semibold">Signos vitales</legend>
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <Campo
-            etiqueta="PA sistólica (mmHg)"
-            name="signosVitales.paSistolica"
-            tipo="importe"
-            placeholder=""
-            defaultValue={n("paSistolica")}
+    <div className="flex flex-col gap-6">
+      <SeccionConsulta id="historia" titulo="1. Historia clínica y exploración" onInput={onCambio}>
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <Selector
+            etiqueta="Tipo de atención"
+            name="tipo"
+            form={form}
+            defaultValue={c.tipo}
+            opciones={[
+              ["CONSULTA", "Consulta"],
+              ["CONTROL", "Control"],
+            ]}
+            onChange={onCambio}
           />
           <Campo
-            etiqueta="PA diastólica (mmHg)"
-            name="signosVitales.paDiastolica"
-            tipo="importe"
-            placeholder=""
-            defaultValue={n("paDiastolica")}
-          />
-          <Campo
-            etiqueta="FC (lpm)"
-            name="signosVitales.fc"
-            tipo="importe"
-            placeholder=""
-            defaultValue={n("fc")}
-          />
-          <Campo
-            etiqueta="FR (rpm)"
-            name="signosVitales.fr"
-            tipo="importe"
-            placeholder=""
-            defaultValue={n("fr")}
-          />
-          <Campo
-            etiqueta="Temperatura (°C)"
-            name="signosVitales.temperatura"
-            tipo="importe"
-            placeholder=""
-            defaultValue={n("temperatura")}
-          />
-          <Campo
-            etiqueta="Saturación O₂ (%)"
-            name="signosVitales.saturacion"
-            tipo="importe"
-            placeholder=""
-            defaultValue={n("saturacion")}
-          />
-          <Campo
-            etiqueta="Peso (kg)"
-            name="signosVitales.peso"
-            tipo="importe"
-            placeholder=""
-            value={peso}
-            onChange={(e) => setPeso(e.target.value)}
-          />
-          <Campo
-            etiqueta="Talla (cm)"
-            name="signosVitales.talla"
-            tipo="importe"
-            placeholder=""
-            value={talla}
-            onChange={(e) => setTalla(e.target.value)}
+            etiqueta="Tiempo de enfermedad"
+            name="tiempoEnfermedad"
+            form={form}
+            defaultValue={c.tiempoEnfermedad ?? ""}
+            placeholder="Ej.: 3 días"
           />
         </div>
-        <p className="mt-2 text-sm text-texto-suave" aria-live="polite">
-          IMC (calculado): {valorImc ?? "—"}
-        </p>
-      </fieldset>
-      <AreaTexto
-        etiqueta="Examen físico"
-        name="examenFisico"
-        defaultValue={c.examenFisico ?? ""}
-        rows={4}
-      />
-      <AreaTexto
-        etiqueta="Plan de trabajo / tratamiento"
-        name="plan"
-        defaultValue={c.plan ?? ""}
-        rows={3}
-      />
-      <AreaTexto
-        etiqueta="Indicaciones al paciente"
-        name="indicaciones"
-        defaultValue={c.indicaciones ?? ""}
-        rows={3}
-      />
-      <Campo
-        etiqueta="Próxima cita (opcional)"
-        name="proximaCita"
-        tipo="fecha"
-        defaultValue={c.proximaCita ?? ""}
-      />
+        <AreaTexto
+          etiqueta="Motivo de consulta"
+          name="motivo"
+          form={form}
+          defaultValue={c.motivo ?? ""}
+          rows={2}
+          required
+          error={error?.motivo}
+        />
+        <AreaTexto
+          etiqueta="Relato / anamnesis"
+          name="anamnesis"
+          form={form}
+          defaultValue={c.anamnesis ?? ""}
+          rows={4}
+        />
+
+        <fieldset className="min-w-0">
+          <legend className="mb-2 font-semibold">Signos vitales</legend>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {(
+              [
+                ["PA sistólica (mmHg)", "paSistolica"],
+                ["PA diastólica (mmHg)", "paDiastolica"],
+                ["FC (lpm)", "fc"],
+                ["FR (rpm)", "fr"],
+                ["Temperatura (°C)", "temperatura"],
+                ["Saturación O₂ (%)", "saturacion"],
+              ] as const
+            ).map(([etiqueta, k]) => (
+              <Campo
+                key={k}
+                etiqueta={etiqueta}
+                name={`signosVitales.${k}`}
+                form={form}
+                tipo="importe"
+                placeholder=""
+                defaultValue={n(k)}
+              />
+            ))}
+            <Campo
+              etiqueta="Peso (kg)"
+              name="signosVitales.peso"
+              form={form}
+              tipo="importe"
+              placeholder=""
+              value={peso}
+              onChange={(e) => setPeso(e.target.value)}
+            />
+            <Campo
+              etiqueta="Talla (cm)"
+              name="signosVitales.talla"
+              form={form}
+              tipo="importe"
+              placeholder=""
+              value={talla}
+              onChange={(e) => setTalla(e.target.value)}
+            />
+          </div>
+          <p className="mt-2 text-sm text-texto-suave" aria-live="polite">
+            IMC (calculado): {valorImc ?? "—"}
+          </p>
+        </fieldset>
+        <AreaTexto
+          etiqueta="Funciones biológicas"
+          name="funcionesBiologicas"
+          form={form}
+          defaultValue={c.funcionesBiologicas ?? ""}
+          rows={2}
+          placeholder="Apetito, sed, sueño, orina, deposiciones…"
+        />
+        <AreaTexto
+          etiqueta="Examen físico"
+          name="examenFisico"
+          form={form}
+          defaultValue={c.examenFisico ?? ""}
+          rows={4}
+        />
+      </SeccionConsulta>
+
+      {diagnosticos}
+
+      <SeccionConsulta id="tratamiento" titulo="3. Tratamiento" onInput={onCambio}>
+        <AreaTexto
+          etiqueta="Plan de trabajo / tratamiento"
+          name="plan"
+          form={form}
+          defaultValue={c.plan ?? ""}
+          rows={4}
+        />
+        <AreaTexto
+          etiqueta="Indicaciones al paciente"
+          name="indicaciones"
+          form={form}
+          defaultValue={c.indicaciones ?? ""}
+          rows={3}
+        />
+      </SeccionConsulta>
+
+      {receta ? (
+        <SeccionConsulta id="receta" titulo="4. Receta">
+          {receta}
+        </SeccionConsulta>
+      ) : null}
+
+      <SeccionConsulta id="seguimiento" titulo="Seguimiento" onInput={onCambio}>
+        <Campo
+          etiqueta="Próxima cita (opcional)"
+          name="proximaCita"
+          form={form}
+          tipo="fecha"
+          defaultValue={c.proximaCita ?? ""}
+        />
+      </SeccionConsulta>
     </div>
   );
 }
@@ -298,6 +351,7 @@ export function EditorBorrador({
   diagnosticos,
   puedeFirmar,
   claveLocal,
+  receta,
 }: {
   atencionId: string;
   contenido: ContenidoFirmado;
@@ -305,8 +359,11 @@ export function EditorBorrador({
   puedeFirmar: boolean;
   /** Clave derivada de la sesión para el borrador cifrado sin conexión (DEC-013). */
   claveLocal: string;
+  /** Sección de receta (servidor), mostrada justo después del tratamiento. */
+  receta?: ReactNode;
 }) {
   const router = useRouter();
+  const formId = useId();
   const form = useRef<HTMLFormElement>(null);
   const temporizador = useRef<ReturnType<typeof setTimeout>>(undefined);
   const sucio = useRef(false);
@@ -436,6 +493,15 @@ export function EditorBorrador({
     };
   }, [guardar]);
 
+  // Otro formulario de la página (p. ej. «Crear receta») guarda antes lo pendiente.
+  useEffect(() => {
+    const otroEnvio = (e: SubmitEvent) => {
+      if (e.target !== form.current && sucio.current) void guardar();
+    };
+    document.addEventListener("submit", otroEnvio, true);
+    return () => document.removeEventListener("submit", otroEnvio, true);
+  }, [guardar]);
+
   // Guarda al ocultar la pestaña (cambio de app en iPhone, bloqueo de pantalla).
   useEffect(() => {
     const visibilidad = () => {
@@ -478,38 +544,41 @@ export function EditorBorrador({
           </div>
         </div>
       ) : null}
+      {/* Los campos se asocian a este formulario con el atributo «form». */}
       <form
         ref={form}
+        id={formId}
         aria-label="Atención clínica"
+        className="hidden"
         onSubmit={(e) => {
           e.preventDefault();
           void guardar();
         }}
-      >
-        <CamposAtencion c={contenido} error={errores.campos} onCambio={programar} />
-      </form>
-
-      <section
-        aria-labelledby="titulo-dx"
-        className="flex flex-col gap-3 rounded-xl border border-borde bg-superficie p-4"
-      >
-        <h2 id="titulo-dx" className="text-lg font-semibold">
-          Diagnósticos (CIE-10)
-        </h2>
-        {errores.campos?.diagnosticos ? (
-          <p className="font-medium text-peligro">{errores.campos.diagnosticos}</p>
-        ) : null}
-        <ListaDx
-          dx={diagnosticos}
-          onQuitar={async (d) => {
-            if (d.id) {
-              await accionQuitarDiagnostico(atencionId, d.id);
-              router.refresh();
-            }
-          }}
-        />
-        <BuscadorCie10 onElegir={agregarDx} />
-      </section>
+      />
+      <CamposAtencion
+        c={contenido}
+        error={errores.campos}
+        onCambio={programar}
+        form={formId}
+        receta={receta}
+        diagnosticos={
+          <SeccionConsulta id="diagnostico" titulo="2. Diagnóstico (CIE-10)">
+            {errores.campos?.diagnosticos ? (
+              <p className="font-medium text-peligro">{errores.campos.diagnosticos}</p>
+            ) : null}
+            <ListaDx
+              dx={diagnosticos}
+              onQuitar={async (d) => {
+                if (d.id) {
+                  await accionQuitarDiagnostico(atencionId, d.id);
+                  router.refresh();
+                }
+              }}
+            />
+            <BuscadorCie10 onElegir={agregarDx} />
+          </SeccionConsulta>
+        }
+      />
 
       <AvisoFormulario error={errores.error} />
 
@@ -635,16 +704,20 @@ export function FormCorreccion({
         La versión firmada se conserva intacta. Esta corrección quedará con tu firma, fecha y
         motivo.
       </p>
-      <CamposAtencion c={contenido} error={estado.campos} />
-      <section className="flex flex-col gap-3">
-        <h3 className="font-semibold">Diagnósticos</h3>
-        <ListaDx dx={dx} onQuitar={(_, i) => setDx((l) => l.filter((__, j) => j !== i))} />
-        <BuscadorCie10
-          onElegir={(c, tipo) =>
-            setDx((l) => [...l, { cie10: c.codigo, descripcion: c.descripcion, tipo }])
-          }
-        />
-      </section>
+      <CamposAtencion
+        c={contenido}
+        error={estado.campos}
+        diagnosticos={
+          <SeccionConsulta id="diagnostico-correccion" titulo="2. Diagnóstico (CIE-10)">
+            <ListaDx dx={dx} onQuitar={(_, i) => setDx((l) => l.filter((__, j) => j !== i))} />
+            <BuscadorCie10
+              onElegir={(c, tipo) =>
+                setDx((l) => [...l, { cie10: c.codigo, descripcion: c.descripcion, tipo }])
+              }
+            />
+          </SeccionConsulta>
+        }
+      />
       <AreaTexto
         etiqueta="Motivo de la corrección"
         name="motivoCorreccion"

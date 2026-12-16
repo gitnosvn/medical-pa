@@ -3,12 +3,17 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertasPaciente } from "@/components/clinico/alertas";
 import { Insignia, Tarjeta } from "@/components/ui/basicos";
-import { PanelDocumentos, PanelEstudios, PanelRecetas } from "@/components/clinico/paneles";
+import {
+  PanelDocumentos,
+  PanelEstudios,
+  SeccionRecetaAtencion,
+} from "@/components/clinico/paneles";
 import { EnlaceBoton } from "@/components/ui/boton";
 import { Confirmar } from "@/components/ui/confirmar";
 import { EnlacePdf } from "@/components/ui/enlace-pdf";
 import { IconoVolver } from "@/components/ui/iconos";
 import { fechaCorta, fechaHora } from "@/lib/formato";
+import { mostrarRegistro } from "@/lib/registro";
 import { exigirContexto, leerCookie, nombreCookie } from "@/server/auth/sesion-next";
 import { firmar, sha256 } from "@/server/cripto";
 import { ErrorNoEncontrado, puede } from "@/server/contexto";
@@ -104,6 +109,7 @@ export default async function AtencionPage({ params }: { params: Promise<{ id: s
                 diagnosticos={at.contenido.diagnosticos}
                 puedeFirmar={puedeFirmar}
                 claveLocal={claveLocal}
+                receta={<SeccionRecetaAtencion pacienteId={at.pacienteId} atencionId={at.id} />}
               />
               <Tarjeta titulo="Adjuntar a esta atención">
                 <SubirAdjunto pacienteId={at.pacienteId} atencionId={at.id} puedeClinico />
@@ -122,6 +128,16 @@ export default async function AtencionPage({ params }: { params: Promise<{ id: s
           ) : (
             <>
               <VistaContenido c={at.contenido} />
+              <section
+                id="receta"
+                aria-labelledby="receta-titulo"
+                className="flex scroll-mt-32 flex-col gap-3 rounded-xl border border-borde bg-superficie p-4"
+              >
+                <h2 id="receta-titulo" className="text-lg font-semibold">
+                  Receta
+                </h2>
+                <SeccionRecetaAtencion pacienteId={at.pacienteId} atencionId={at.id} />
+              </section>
               {at.estado === "FIRMADA" ? (
                 <Tarjeta titulo="Firma">
                   <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -130,8 +146,8 @@ export default async function AtencionPage({ params }: { params: Promise<{ id: s
                       <dd>{at.firmadaEn ? fechaHora(at.firmadaEn) : "—"}</dd>
                     </div>
                     <div>
-                      <dt className="text-sm text-texto-suave">Colegiatura</dt>
-                      <dd>{at.colegiaturaFirma}</dd>
+                      <dt className="text-sm text-texto-suave">Registro profesional</dt>
+                      <dd>{mostrarRegistro(at.colegiaturaFirma)}</dd>
                     </div>
                     <div className="sm:col-span-2">
                       <dt className="text-sm text-texto-suave">Sello de integridad (SHA-256)</dt>
@@ -175,7 +191,7 @@ export default async function AtencionPage({ params }: { params: Promise<{ id: s
           )}
 
           <section
-            aria-label="Recetas, estudios y documentos de la atención"
+            aria-label="Estudios, documentos y cobro de la atención"
             className="flex flex-col gap-4"
           >
             <div className="flex flex-wrap gap-2">
@@ -192,7 +208,17 @@ export default async function AtencionPage({ params }: { params: Promise<{ id: s
                 </EnlaceBoton>
               ) : null}
             </div>
-            <PanelRecetas pacienteId={at.pacienteId} atencionId={at.id} />
+            {puede(ctx, "caja.cobrar") ? (
+              <div>
+                <EnlaceBoton
+                  variante="secundario"
+                  href={`/caja/cobros/nuevo?paciente=${at.pacienteId}&atencion=${at.id}`}
+                  data-testid="cobrar-atencion"
+                >
+                  Cobrar esta atención
+                </EnlaceBoton>
+              </div>
+            ) : null}
             <PanelEstudios pacienteId={at.pacienteId} atencionId={at.id} />
             <PanelDocumentos pacienteId={at.pacienteId} atencionId={at.id} />
           </section>
@@ -234,18 +260,20 @@ function VistaContenido({ c, compacta }: { c: ContenidoFirmado; compacta?: boole
     sv.talla ? `Talla ${sv.talla} cm` : null,
     valorImc ? `IMC ${valorImc}` : null,
   ].filter(Boolean);
+  const grupo = (titulo: string) => (
+    <h3 className="border-b border-borde pb-1 font-semibold">{titulo}</h3>
+  );
   const contenido = (
     <div className="flex flex-col gap-3">
+      {grupo("Historia clínica y exploración")}
       <Bloque titulo="Motivo de consulta" texto={c.motivo} />
       <Bloque titulo="Tiempo de enfermedad" texto={c.tiempoEnfermedad} />
       <Bloque titulo="Relato / anamnesis" texto={c.anamnesis} />
       <Bloque titulo="Funciones biológicas" texto={c.funcionesBiologicas} />
       {signos.length ? <Bloque titulo="Signos vitales" texto={signos.join(" · ")} /> : null}
       <Bloque titulo="Examen físico" texto={c.examenFisico} />
+      {grupo("Diagnóstico")}
       <div>
-        <h3 className="text-sm font-semibold tracking-wide text-texto-suave uppercase">
-          Diagnósticos
-        </h3>
         <ol className="list-decimal pl-5">
           {c.diagnosticos.map((d, i) => (
             <li key={`${d.cie10}-${i}`}>
@@ -255,6 +283,7 @@ function VistaContenido({ c, compacta }: { c: ContenidoFirmado; compacta?: boole
           ))}
         </ol>
       </div>
+      {grupo("Tratamiento")}
       <Bloque titulo="Plan / tratamiento" texto={c.plan} />
       <Bloque titulo="Indicaciones" texto={c.indicaciones} />
       {c.proximaCita ? <Bloque titulo="Próxima cita" texto={fechaCorta(c.proximaCita)} /> : null}

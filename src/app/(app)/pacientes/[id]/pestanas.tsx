@@ -1,5 +1,6 @@
 import {
   PanelCitas,
+  PanelCuenta,
   PanelDocumentos,
   PanelEstudios,
   PanelRecetas,
@@ -19,4 +20,8 @@ export function PestanaEstudios({ pacienteId }: { pacienteId: string }) {
 
 export function PestanaDocumentos({ pacienteId, menor }: { pacienteId: string; menor: boolean }) {
   return <PanelDocumentos pacienteId={pacienteId} menor={menor} />;
+}
+
+export function PestanaCuenta({ pacienteId }: { pacienteId: string }) {
+  return <PanelCuenta pacienteId={pacienteId} />;
 }

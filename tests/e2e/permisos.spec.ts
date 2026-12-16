@@ -123,10 +123,11 @@ test.describe("Administrador", () => {
 
   test("crea un usuario y ve sus credenciales iniciales una sola vez", async ({ page }, info) => {
     await abrir(page, "/ajustes/usuarios");
-    await page.getByRole("textbox", { name: "Usuario" }).fill(`asis.${info.project.name}`);
-    await page.getByLabel("Nombre completo").fill(`Asistente ${info.project.name}`);
-    await page.getByLabel("Asistente", { exact: true }).check();
-    await page.getByRole("button", { name: "Crear usuario" }).click();
+    const alta = page.getByRole("form", { name: "Nuevo usuario" });
+    await alta.getByRole("textbox", { name: "Usuario" }).fill(`asis.${info.project.name}`);
+    await alta.getByLabel("Nombre completo").fill(`Asistente ${info.project.name}`);
+    await alta.getByLabel("Asistente", { exact: true }).check();
+    await alta.getByRole("button", { name: "Crear usuario" }).click();
     await expect(page.getByTestId("credenciales")).toBeVisible();
     await expect(page.getByTestId("password-temporal")).toHaveText(
       /^[A-Za-z0-9]{5}(-[A-Za-z0-9]{5}){3}$/,
@@ -136,5 +137,27 @@ test.describe("Administrador", () => {
     ).toBeVisible();
     await page.reload();
     await expect(page.getByTestId("credenciales")).toHaveCount(0);
+  });
+});
+
+test.describe("Administrador · datos profesionales", () => {
+  test.use({ storageState: estado("admin") });
+
+  test("edita el RNE de un usuario y se muestra el registro completo", async ({ page }, info) => {
+    test.skip(
+      info.project.name !== "computadora",
+      "Un perfil basta: modifica un usuario compartido",
+    );
+    await abrir(page, "/ajustes/usuarios");
+    const fila = page.getByRole("listitem").filter({ hasText: "e2e.acceso-computadora" });
+    await fila.getByText("Editar datos").click();
+    const form = fila.getByRole("form", { name: /^Editar / });
+    await form.getByLabel(/^RNE/).fill("28290");
+    await form.getByRole("button", { name: "Guardar cambios" }).click();
+    await expect(form.getByTestId("aviso-ok")).toHaveText("Usuario actualizado.");
+    await page.reload();
+    await expect(
+      page.getByRole("listitem").filter({ hasText: "e2e.acceso-computadora" }),
+    ).toContainText("CMP000888-RNE28290");
   });
 });

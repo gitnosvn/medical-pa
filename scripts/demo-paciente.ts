@@ -8,6 +8,7 @@
  */
 import { deflateSync } from "node:zlib";
 import { and, eq, sql } from "drizzle-orm";
+import { registroProfesional } from "../src/lib/registro";
 import { createDb } from "../src/db/client";
 import { atencion, paciente, usuario } from "../src/db/schema";
 import type { Contexto } from "../src/server/contexto";
@@ -159,7 +160,7 @@ try {
       nombre: u.nombre,
       usuario: u.usuario,
       roles,
-      colegiatura: u.colegiatura,
+      colegiatura: registroProfesional(u),
     },
     permisos: permisosDe(roles),
     origen: "script:demo-paciente",

@@ -57,7 +57,9 @@ export default async function CitaPage({
       <header className="mb-4 flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="text-2xl font-semibold tracking-tight">
-            {horaLocal(c.inicio)}–{horaLocal(c.fin)}
+            {c.sinReserva
+              ? `Sin cita · llegó ${horaLocal(c.llegadaEn ?? c.inicio)}`
+              : `${horaLocal(c.inicio)}–${horaLocal(c.fin)}`}
           </h1>
           <InsigniaCita estado={c.estado} />
         </div>
@@ -118,6 +120,14 @@ export default async function CitaPage({
           </dl>
           <div className="mt-4 flex flex-wrap gap-2">
             <AccionesCita c={c} permisos={permisos} />
+            {puede(ctx, "caja.cobrar") && c.estado !== "CANCELADA" ? (
+              <Link
+                href={`/caja/cobros/nuevo?paciente=${c.pacienteId}&cita=${c.id}${c.atencionId ? `&atencion=${c.atencionId}` : ""}`}
+                className={clasesBoton("secundario", "text-sm")}
+              >
+                Cobrar
+              </Link>
+            ) : null}
             {permisos.gestionar && transiciones.includes("CONFIRMADA") ? (
               <form action={accionEstadoCitaSimple}>
                 <input type="hidden" name="id" value={c.id} />

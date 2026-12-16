@@ -6,9 +6,15 @@
 import type { Content } from "pdfmake/interfaces";
 import type { Db } from "@/db/client";
 import { configuracion } from "@/db/schema";
-import { fechaCorta, fechaHora } from "@/lib/formato";
+import { fechaCorta, fechaHora, soles } from "@/lib/formato";
 import type { Contexto } from "../contexto";
 import { ETIQUETA_TIPO_DX, imc, obtenerAtencion, type ContenidoFirmado } from "../datos/atenciones";
+import {
+  ETIQUETA_COMPROBANTE,
+  ETIQUETA_MEDIO,
+  obtenerCobro,
+  obtenerPresupuesto,
+} from "../datos/caja";
 import { obtenerDocumento } from "../datos/documentos";
 import { ETIQUETA_TIPO_ESTUDIO, obtenerEstudio } from "../datos/estudios";
 import { exportarPaciente } from "../datos/exportar";
@@ -336,4 +342,143 @@ export async function pdfPaciente(ctx: Contexto, id: string): Promise<ArchivoPdf
     pie: { generadoPor: ctx.usuario.nombre },
   });
   return { nombre: `historia-${p.nhc}.pdf`, datos: datosPdf, pacienteId: id };
+}
+
+// ---------------------------------------------------------------------------
+// Fase 3 · Caja
+// ---------------------------------------------------------------------------
+
+const AVISO_NO_COMPROBANTE =
+  "Este documento NO es un comprobante de pago. El comprobante (recibo por honorarios, boleta o factura electrónica) se emite en SUNAT.";
+
+function tablaLineas(
+  lineas: {
+    concepto: string;
+    cantidad: number;
+    precioUnitario: number;
+    descuento: number;
+    importe: number;
+  }[],
+): Content {
+  return {
+    table: {
+      headerRows: 1,
+      widths: ["*", 30, 60, 55, 65],
+      body: [
+        ["Concepto", "Cant.", "P. unit.", "Desc.", "Importe"].map((t) => ({
+          text: t,
+          bold: true,
+          fontSize: 9,
+        })),
+        ...lineas.map((l) => [
+          textoPdf(l.concepto),
+          { text: String(l.cantidad), alignment: "right" as const },
+          { text: soles(l.precioUnitario), alignment: "right" as const },
+          { text: l.descuento ? soles(l.descuento) : "", alignment: "right" as const },
+          { text: soles(l.importe), alignment: "right" as const },
+        ]),
+      ],
+    },
+    layout: "lightHorizontalLines",
+    margin: [0, 6, 0, 6],
+  };
+}
+
+export async function pdfCobro(ctx: Contexto, id: string): Promise<ArchivoPdf> {
+  const c = await obtenerCobro(ctx, id);
+  const pagos = c.pagos.filter((p) => !p.anuladoEn);
+  const datosPdf = await generarPdf({
+    titulo: `Constancia de cobro N.° ${String(c.numero).padStart(6, "0")}`,
+    encabezado: await encabezado(ctx.db),
+    tamano: "A5",
+    marcaAgua: c.estado === "ANULADO" ? "ANULADO" : undefined,
+    contenido: [
+      { text: AVISO_NO_COMPROBANTE, style: "pequeno", bold: true, margin: [0, 0, 0, 6] },
+      datos([
+        ["Paciente", c.paciente],
+        ["Documento", c.documento],
+        ["Fecha", fechaCorta(c.fecha)],
+        ["Paga", c.aseguradora ?? "Particular"],
+      ]),
+      tablaLineas(c.lineas),
+      {
+        columns: [
+          { width: "*", text: "" },
+          {
+            width: 160,
+            table: {
+              widths: ["*", 70],
+              body: [
+                ["Total", { text: soles(c.total), alignment: "right", bold: true }],
+                ["Pagado", { text: soles(c.pagado), alignment: "right" }],
+                ["Saldo", { text: soles(c.saldo), alignment: "right", bold: true }],
+              ],
+            },
+            layout: "noBorders",
+          },
+        ],
+      },
+      pagos.length
+        ? {
+            stack: [
+              { text: "Pagos", style: "subtitulo" },
+              {
+                ul: pagos.map((p) =>
+                  textoPdf(
+                    `${fechaCorta(p.fecha)} · ${ETIQUETA_MEDIO[p.medio]} · ${soles(p.importe)}${p.referencia ? ` · ${p.referencia}` : ""}`,
+                  ),
+                ),
+              },
+            ],
+          }
+        : "",
+      c.comprobantes.filter((k) => !k.anuladoEn).length
+        ? {
+            text: textoPdf(
+              `Comprobante: ${c.comprobantes
+                .filter((k) => !k.anuladoEn)
+                .map((k) => `${ETIQUETA_COMPROBANTE[k.tipo]} ${k.serie}-${k.numero}`)
+                .join("; ")}`,
+            ),
+            margin: [0, 6, 0, 0],
+          }
+        : "",
+    ],
+    pie: { generadoPor: ctx.usuario.nombre },
+  });
+  return { nombre: `cobro-${c.numero}.pdf`, datos: datosPdf, pacienteId: c.pacienteId };
+}
+
+export async function pdfPresupuesto(ctx: Contexto, id: string): Promise<ArchivoPdf> {
+  const p = await obtenerPresupuesto(ctx, id);
+  const datosPdf = await generarPdf({
+    titulo: `Presupuesto N.° ${String(p.numero).padStart(6, "0")}`,
+    encabezado: await encabezado(ctx.db),
+    marcaAgua: p.estado === "ANULADO" ? "ANULADO" : p.vencido ? "VENCIDO" : undefined,
+    contenido: [
+      datos([
+        ["Paciente", p.paciente],
+        ["Documento", p.documento],
+        ["Fecha", fechaCorta(p.fecha)],
+        ["Válido hasta", fechaCorta(p.vigenteHasta)],
+        ["Paga", p.aseguradora ?? "Particular"],
+      ]),
+      tablaLineas(p.lineas),
+      {
+        text: `Total: ${soles(p.total)}`,
+        alignment: "right",
+        bold: true,
+        fontSize: 12,
+        margin: [0, 4, 0, 8],
+      },
+      ...seccion("Notas", p.notas),
+      {
+        text: "Precios en soles. Presupuesto referencial sujeto a la evaluación clínica.",
+        style: "pequeno",
+        margin: [0, 10, 0, 0],
+      },
+    ],
+    pie: { generadoPor: ctx.usuario.nombre },
+  });
+  return { nombre: `presupuesto-${p.numero}.pdf`, datos: datosPdf, pacienteId: p.pacienteId };
 }

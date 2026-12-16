@@ -21,7 +21,7 @@ const roles = valor("roles")
   .map((r) => r.trim().toUpperCase());
 if (!usuario || !nombre || !roles?.length) {
   console.error(
-    "Uso: usuario-crear --usuario <u> --nombre <n> --roles PROFESIONAL,ADMIN [--colegiatura <c>] [--especialidad <e>]",
+    "Uso: usuario-crear --usuario <u> --nombre <n> --roles PROFESIONAL,ADMIN [--colegiatura <c>] [--rne <r>] [--colegio CMP] [--especialidad <e>]",
   );
   process.exit(2);
 }
@@ -34,6 +34,8 @@ try {
     nombre,
     roles,
     colegiatura: valor("colegiatura") ?? "",
+    colegio: valor("colegio") ?? "CMP",
+    rne: valor("rne") ?? "",
     especialidad: valor("especialidad") ?? "",
     email: "",
   });

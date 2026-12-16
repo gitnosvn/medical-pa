@@ -4,6 +4,7 @@
  * llevan ficticio = true. No contienen ni derivan de datos reales.
  */
 import { sql } from "drizzle-orm";
+import { sembrarEconomia } from "./economia-semilla";
 import { sembrarMedicamentos } from "./medicamentos";
 import { asegurarPlantillasBase } from "./plantillas";
 import type { Db } from "./client";
@@ -178,6 +179,7 @@ export async function sembrar(database: Db): Promise<{ pacientes: number; cie10:
   const cie = await sembrarCie10(database);
   await sembrarMedicamentos(database);
   await asegurarPlantillasBase(database);
+  await sembrarEconomia(database);
   const insertados = await database
     .insert(paciente)
     .values(PACIENTES_FICTICIOS)

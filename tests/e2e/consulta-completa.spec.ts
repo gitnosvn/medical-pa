@@ -34,6 +34,28 @@ const PERFIL: Record<
   },
 };
 
+const SUFIJO: Record<string, string> = {
+  iphone: "41",
+  "ipad-vertical": "42",
+  "ipad-horizontal": "43",
+  computadora: "44",
+};
+
+/** Registra un paciente nuevo desde «Admisión sin cita» (vuelve a la admisión). */
+async function admitirNuevo(page: Page, doc: string, nombre: string, sexo: "F" | "M") {
+  await abrir(page, "/hoy");
+  await page.getByTestId("admision-sin-cita").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Admisión sin cita" })).toBeVisible();
+  await page.getByRole("link", { name: /Paciente nuevo/ }).click();
+  await page.getByLabel("Número de documento").fill(doc);
+  await page.getByLabel("Nombres").fill(nombre);
+  await page.getByLabel("Primer apellido").fill("Ficticio");
+  await page.getByLabel("Sexo").selectOption(sexo);
+  await page.getByLabel("Fecha de nacimiento").fill("1988-03-15");
+  await pulsar(page, "Registrar y admitir");
+  await expect(page.getByTestId("paciente-elegido")).toContainText(nombre);
+}
+
 async function buscarYAbrir(page: Page, texto: string, nombre: RegExp) {
   await page.getByTestId("abrir-busqueda").click();
   await page.getByRole("combobox").fill(texto);
@@ -106,9 +128,16 @@ test.describe("profesional", () => {
       "Faringe eritematosa (sin conexión)",
     );
 
-    // 5. Receta desde la atención: buscar medicamento, completar y emitir.
-    await pulsar(page, "Nueva receta");
-    await expect(page.getByRole("heading", { level: 1, name: "Receta" })).toBeVisible();
+    // 5. Receta en la misma atención, después del tratamiento: buscar, completar y emitir.
+    await page.getByLabel("Plan de trabajo / tratamiento").fill("Sintomático e hidratación");
+    await pulsar(page, "Crear receta");
+    await expect(page).toHaveURL(/\/atenciones\/[^/]+#receta$/);
+    const seccion = page.getByTestId("receta-atencion");
+    await expect(seccion.getByText("Receta en borrador")).toBeVisible();
+    // Lo escrito antes de crear la receta se guardó.
+    await expect(page.getByLabel("Plan de trabajo / tratamiento")).toHaveValue(
+      "Sintomático e hidratación",
+    );
     await page.getByLabel("Agregar medicamento").fill("paracetamol");
     await page.getByRole("button", { name: "Paracetamol 500 mg · Tableta", exact: true }).click();
     const linea = page.getByTestId("linea-receta");
@@ -119,16 +148,23 @@ test.describe("profesional", () => {
     await page.getByTestId("emitir-receta").click();
     const dlg = page.getByRole("dialog", { name: "Emitir receta" });
     await dlg.getByRole("button", { name: "Emitir", exact: true }).click();
-    await expect(page.getByRole("heading", { level: 1, name: /Receta N\.° \d{6}/ })).toBeVisible();
-    await expect(page.locator("header").getByText("Emitida", { exact: true })).toBeVisible();
-    const recetaId = page.url().split("/recetas/")[1]!.split("?")[0]!;
+    const emitida = seccion.getByRole("link", { name: /Receta N\.° \d{6}/ });
+    await expect(emitida).toBeVisible();
+    await expect(seccion.getByText("Emitida", { exact: true })).toBeVisible();
+    const recetaId = (await emitida.getAttribute("href"))!.split("/recetas/")[1]!;
     await esPdf(page, `/api/imprimir/receta/${recetaId}`);
 
-    // 6. Volver a la atención, firmar e imprimir.
+    // 6. Orden de la consulta, firma e impresión.
     await page.goto(atencionUrl);
-    await expect(page.getByRole("region", { name: /Recetas, estudios/ })).toContainText(
-      /N\.° \d{6}/,
-    );
+    const secciones = await page.locator("main h2").allTextContents();
+    expect(secciones.slice(0, 5)).toEqual([
+      "1. Historia clínica y exploración",
+      "2. Diagnóstico (CIE-10)",
+      "3. Tratamiento",
+      "4. Receta",
+      "Seguimiento",
+    ]);
+    await expect(page.getByTestId("receta-atencion")).toContainText(/N\.° \d{6}/);
     await expect(page.getByTestId("dar-proxima-cita")).toBeVisible();
     await pulsar(page, "Firmar");
     await page.getByRole("button", { name: "Firmar ahora" }).click();
@@ -138,6 +174,24 @@ test.describe("profesional", () => {
     // 7. La cita quedó atendida.
     await page.goto(citaUrl);
     await expect(page.locator("header").getByText("Atendida", { exact: true })).toBeVisible();
+  });
+
+  test("admisión sin cita: paciente nuevo → admitir y atender ahora", async ({ page }, info) => {
+    test.setTimeout(60_000);
+    const nombre = `Urgencia ${info.project.name}`;
+    await admitirNuevo(page, `990007${SUFIJO[info.project.name] ?? "49"}`, nombre, "F");
+    await page.getByLabel("Motivo (opcional)").fill("Llegó sin cita");
+    await pulsar(page, "Admitir y atender ahora");
+    await expect(page.getByLabel("Motivo de consulta")).toBeVisible();
+    await expect(page.locator("main h2").first()).toHaveText("1. Historia clínica y exploración");
+    // En Hoy figura «En atención», marcado como sin cita.
+    await abrir(page, "/hoy");
+    const tarjeta = page
+      .getByTestId("en-consultorio")
+      .getByTestId("cita")
+      .filter({ hasText: nombre });
+    await expect(tarjeta).toContainText("sin cita");
+    await expect(tarjeta).toContainText("En atención");
   });
 
   test("receta con alergia: aviso y emisión solo con confirmación justificada", async ({
@@ -214,6 +268,31 @@ test.describe("asistente", () => {
     await expect(pestanas.getByRole("link", { name: "Recetas" })).toHaveCount(0);
     const r = await page.request.get(`/api/imprimir/receta/${datos().fase2.recetaEmitida}`);
     expect(r.status()).toBe(403);
+  });
+
+  test("admisión sin cita: paciente nuevo pasa a la sala de espera", async ({ page }, info) => {
+    const nombre = `Sin cita ${info.project.name}`;
+    await admitirNuevo(page, `990006${SUFIJO[info.project.name] ?? "49"}`, nombre, "M");
+    // El asistente no atiende: solo admite a la sala de espera.
+    await expect(page.getByRole("button", { name: "Admitir y atender ahora" })).toHaveCount(0);
+    await pulsar(page, "Admitir a sala de espera");
+    await expect(page.getByText("Paciente admitido: está en la sala de espera.")).toBeVisible();
+    const tarjeta = page
+      .getByTestId("en-consultorio")
+      .getByTestId("cita")
+      .filter({ hasText: nombre });
+    await expect(tarjeta).toContainText("sin cita");
+    await expect(tarjeta.getByText("Llegó", { exact: true })).toBeVisible();
+
+    // Admitirlo otra vez se rechaza con un mensaje claro.
+    await abrir(page, "/agenda/admision");
+    await page.getByRole("searchbox", { name: "Paciente" }).fill(nombre.toLowerCase());
+    await page
+      .getByRole("button", { name: new RegExp(nombre) })
+      .first()
+      .click();
+    await pulsar(page, "Admitir a sala de espera");
+    await expect(page.getByText(/ya está en el consultorio/)).toBeVisible();
   });
 
   test("emite un justificante (solo plantillas administrativas)", async ({ page }) => {

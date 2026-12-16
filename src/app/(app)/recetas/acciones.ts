@@ -23,6 +23,11 @@ export async function accionNuevaReceta(fd: FormData): Promise<void> {
     pacienteId: String(fd.get("pacienteId") ?? ""),
     atencionId,
   });
+  // Desde la consulta, la receta se edita en la misma atención (tras el tratamiento).
+  if (atencionId && fd.get("volver") === "atencion") {
+    revalidatePath(`/atenciones/${atencionId}`);
+    redirect(`/atenciones/${atencionId}#receta`);
+  }
   redirect(`/recetas/${id}`);
 }
 

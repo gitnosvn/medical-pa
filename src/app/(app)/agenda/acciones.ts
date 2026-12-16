@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { ejecutar, formAObjeto, type EstadoAccion } from "@/server/acciones";
 import { exigirContexto } from "@/server/auth/sesion-next";
 import {
+  admitirSinCita,
   agregarEspera,
   atenderCita,
   cambiarEstadoCita,
@@ -25,6 +26,30 @@ export async function accionCrearCita(_: EstadoAccion, fd: FormData): Promise<Es
   revalidatePath("/agenda");
   revalidatePath("/hoy");
   redirect(`/agenda/${id}?creada=1`);
+}
+
+/**
+ * Admisión sin cita. Con «atender=1» (solo profesionales) abre la atención en
+ * el acto; si no, el paciente queda en la sala de espera de Hoy.
+ */
+export async function accionAdmitir(_: EstadoAccion, fd: FormData): Promise<EstadoAccion> {
+  const datos = formAObjeto(fd);
+  const atender = fd.get("atender") === "1";
+  let id = "";
+  let atencionId = "";
+  const r = await ejecutar(async () => {
+    const ctx = await exigirContexto();
+    id = await admitirSinCita(ctx, datos);
+    if (atender) atencionId = await atenderCita(ctx, id);
+  }, datos);
+  if (r.error) {
+    // Si se admitió pero no se pudo abrir la atención, no se repite la admisión.
+    if (id) redirect("/hoy?admitido=1");
+    return r;
+  }
+  revalidatePath("/agenda");
+  revalidatePath("/hoy");
+  redirect(atencionId ? `/atenciones/${atencionId}` : "/hoy?admitido=1");
 }
 
 export async function accionReprogramar(

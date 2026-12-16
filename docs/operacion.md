@@ -7,7 +7,7 @@ Procedimientos del día a día. La guía completa de despliegue llega en la Fase
 Con el entorno en marcha (`npm run dev:up`):
 
 ```bash
-npm run usuario:crear -- --usuario dra.apellido --nombre "Nombre Apellido" --roles PROFESIONAL,ADMIN --colegiatura 012345
+npm run usuario:crear -- --usuario dra.apellido --nombre "Nombre Apellido" --roles PROFESIONAL,ADMIN --colegiatura 012345 --rne 28290
 ```
 
 La terminal muestra **una sola vez** tres datos:
@@ -54,6 +54,19 @@ Medidas:
 - **Medicamentos**: el catálogo incluido es de prueba. Para cargar uno real: `npm run medicamentos:importar -- archivo.csv --fuente "DIGEMID …"` (sin `--aplicar` solo valida). Se gestionan en **Ajustes › Medicamentos**.
 - **Plantillas**: en **Ajustes › Plantillas**. Cada cambio crea una versión nueva; los documentos emitidos conservan la suya.
 - **Impresión**: todos los «Imprimir / PDF» abren un PDF en una pestaña nueva (en iPhone: compartir › imprimir). Cada impresión queda en la auditoría.
+
+### Pacientes sin cita
+
+Cuando un paciente llega sin reserva: **Hoy › Admitir sin cita**, se busca o se registra al paciente y se elige el profesional. El paciente pasa a «En el consultorio» como «Llegó · sin cita». El profesional puede usar «Admitir y atender ahora». No ocupa horario de la agenda (DEC-048).
+
+## Caja (Fase 3)
+
+- **Cobrar**: desde la atención («Cobrar esta atención»), la cita («Cobrar»), la ficha (pestaña **Cuenta**) o **Caja › Nuevo cobro**. El precio sale de la tarifa vigente del acto (particular o de la aseguradora) y se puede ajustar. Se puede registrar el pago al momento o después, incluso en partes.
+- **Comprobante**: emítelo en SUNAT y vincúlalo al cobro (tipo, serie y número). El sistema no lo emite, y la constancia en PDF no es un comprobante.
+- **Errores**: no se borra nada. Anula el pago o el cobro con motivo (lo hace el Profesional) y crea el correcto.
+- **Cierre del día**: **Caja › Caja del día** muestra el arqueo por medio de pago. Compáralo con el efectivo y con los movimientos de Yape, Plin, tarjeta o banco.
+- **Reportes**: en **Caja › Reportes** (ingresos, cuentas por cobrar, facturación por acto y comprobantes), exportables a CSV.
+- **Tarifas**: en **Ajustes › Tarifas y aseguradoras**. Una tarifa nueva cierra la anterior y no cambia los cobros ya hechos.
 
 ## Copias de seguridad
 

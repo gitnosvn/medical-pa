@@ -59,5 +59,10 @@ Registro por fase:
   - Consentimiento: generar, imprimir y cargar la foto del papel firmado con «Tomar foto»; pasa a «Firmado».
   - Agenda en iPad horizontal: vista semanal en 7 columnas; en iPhone, días apilados.
   - Teclado: la hora de la cita abre el selector de hora; la duración y los días de descanso, el teclado numérico.
-- **Fase 3:** cobro con varias líneas en iPhone. Teclado decimal en importes.
+- **Fase 3:**
+  - Cobro con varias líneas en iPhone: elegir acto, cantidad y descuento; el total se actualiza al escribir.
+  - Los importes (precio, descuento, pago) abren el **teclado decimal**; la serie del comprobante, mayúsculas; el número, teclado numérico.
+  - Pago parcial con Yape/Plin y luego el resto en efectivo: el saldo llega a S/ 0.00.
+  - Constancia de cobro y presupuesto en PDF desde Safari (dicen que no son comprobante de pago).
+  - Caja del día y reportes en iPad horizontal: las tablas se leen sin desplazamiento horizontal; en iPhone se ven como tarjetas.
 - **Fase 4:** importador (solo en computadora o iPad).

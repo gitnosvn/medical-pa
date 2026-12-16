@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { SelectorPaciente } from "@/components/clinico/selector-paciente";
 import { Campo } from "@/components/ui/campo";
 import { AreaTexto, AvisoFormulario, BotonEnviar, Selector } from "@/components/ui/formulario";
-import { accionAgregarEspera, accionCrearCita, accionReprogramar } from "./acciones";
+import { accionAdmitir, accionAgregarEspera, accionCrearCita, accionReprogramar } from "./acciones";
 
 interface PacienteInicial {
   id: string;
@@ -93,6 +94,89 @@ export function FormCita({
       />
       <div className="md:col-span-2">
         <BotonEnviar className="w-full md:w-auto">Guardar cita</BotonEnviar>
+      </div>
+    </form>
+  );
+}
+
+/** Admisión sin cita: el paciente pasa a la sala de espera (o se atiende en el acto). */
+export function FormAdmision({
+  profesionales,
+  profesionalDefecto,
+  paciente,
+  puedeAtender,
+  puedeRegistrar,
+  usuarioId,
+}: {
+  profesionales: { id: string; nombre: string }[];
+  profesionalDefecto?: string;
+  paciente?: PacienteInicial | null;
+  puedeAtender: boolean;
+  puedeRegistrar: boolean;
+  usuarioId: string;
+}) {
+  const [estado, enviar] = useActionState(accionAdmitir, {});
+  const v = (estado.valores ?? {}) as Record<string, string>;
+  const e = estado.campos ?? {};
+  const [profesional, setProfesional] = useState(v.profesionalId ?? profesionalDefecto ?? "");
+  // «Atender ahora» solo si la atención será del propio profesional.
+  const atenderAhora = puedeAtender && profesional === usuarioId;
+  return (
+    <form
+      action={enviar}
+      className="grid grid-cols-1 gap-4 md:grid-cols-2"
+      aria-label="Admisión sin cita"
+    >
+      <div className="md:col-span-2">
+        <AvisoFormulario error={estado.error} />
+      </div>
+      <div className="flex flex-col gap-2 md:col-span-2">
+        <SelectorPaciente inicial={paciente} error={e.pacienteId} required />
+        {puedeRegistrar ? (
+          <Link
+            href="/pacientes/nuevo?admitir=1"
+            className="inline-flex min-h-tactil items-center self-start font-medium text-primario underline-offset-4 hover:underline"
+          >
+            ¿Paciente nuevo? Registrarlo y admitir
+          </Link>
+        ) : null}
+      </div>
+      <Selector
+        etiqueta="Profesional"
+        name="profesionalId"
+        required
+        value={profesional}
+        onChange={(ev) => setProfesional(ev.target.value)}
+        opciones={profesionales.map((p) => [p.id, p.nombre] as const)}
+        error={e.profesionalId}
+      />
+      <Campo
+        etiqueta="Motivo (opcional)"
+        name="motivo"
+        defaultValue={v.motivo}
+        placeholder="Ej.: dolor de garganta, control…"
+        error={e.motivo}
+      />
+      <AreaTexto
+        etiqueta="Notas internas"
+        name="notas"
+        rows={2}
+        className="md:col-span-2"
+        defaultValue={v.notas}
+      />
+      <div className="flex flex-col gap-2 sm:flex-row md:col-span-2">
+        <BotonEnviar
+          variante={atenderAhora ? "secundario" : "primario"}
+          pendiente="Admitiendo…"
+          data-testid="admitir"
+        >
+          Admitir a sala de espera
+        </BotonEnviar>
+        {atenderAhora ? (
+          <BotonEnviar name="atender" value="1" pendiente="Abriendo…" data-testid="admitir-atender">
+            Admitir y atender ahora
+          </BotonEnviar>
+        ) : null}
       </div>
     </form>
   );

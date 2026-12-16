@@ -11,6 +11,12 @@ import { sumarDias } from "@/lib/agenda-fechas";
 import { hoyISO } from "@/lib/formato";
 import { agregarEspera, cambiarEstadoCita, crearCita } from "@/server/datos/agenda";
 import {
+  crearCobro,
+  crearPresupuesto,
+  registrarComprobante,
+  registrarPago,
+} from "@/server/datos/caja";
+import {
   crearConsentimiento,
   emitirDocumento,
   plantillasVigentes,
@@ -186,6 +192,29 @@ setup("preparar base, usuarios y sesiones", async ({ browser }) => {
       { documento_id: string },
     ];
 
+    // Fase 3: un cobro con pago parcial y comprobante, y un presupuesto vigente.
+    const cobro = await crearCobro(ctx, {
+      pacienteId: adulto,
+      atencionId: firmada,
+      lineas: [
+        { concepto: "Consulta médica", cantidad: 1, precioUnitario: "80" },
+        { concepto: "Curación", cantidad: 1, precioUnitario: "40", descuento: "5" },
+      ],
+    });
+    await registrarPago(ctx, cobro, { importe: "60", medio: "EFECTIVO" });
+    await registrarComprobante(ctx, cobro, {
+      tipo: "RECIBO_HONORARIOS_ELECTRONICO",
+      serie: "E001",
+      numero: "1",
+      fechaEmision: hoyISO(),
+      importe: "115",
+    });
+    const presupuesto = await crearPresupuesto(ctx, {
+      pacienteId: adulto,
+      vigenteHasta: sumarDias(hoyISO(), 30),
+      lineas: [{ concepto: "Procedimiento menor", cantidad: 1, precioUnitario: "150" }],
+    });
+
     const datos: DatosE2E = {
       usuarios,
       pacientes: {
@@ -204,6 +233,7 @@ setup("preparar base, usuarios y sesiones", async ({ browser }) => {
         documento,
         documentoConsentimiento,
       },
+      fase3: { cobro, presupuesto },
     };
     writeFileSync(RUTA_DATOS, JSON.stringify(datos, null, 2));
 

@@ -21,7 +21,13 @@ import {
   accionRetirarAdjunto,
 } from "../acciones";
 import { FormAntecedente, FormResponsable, SubirAdjunto, VerAdjunto } from "./cliente";
-import { PestanaCitas, PestanaDocumentos, PestanaEstudios, PestanaRecetas } from "./pestanas";
+import {
+  PestanaCitas,
+  PestanaCuenta,
+  PestanaDocumentos,
+  PestanaEstudios,
+  PestanaRecetas,
+} from "./pestanas";
 
 export const metadata: Metadata = { title: "Ficha del paciente" };
 
@@ -32,6 +38,7 @@ const PESTANAS = [
   ["recetas", "Recetas"],
   ["estudios", "Estudios"],
   ["documentos", "Documentos"],
+  ["cuenta", "Cuenta"],
   ["adjuntos", "Adjuntos"],
   ["datos", "Datos"],
 ] as const;
@@ -66,7 +73,9 @@ export default async function FichaPage({
   const verClinico = puede(ctx, "clinico.leer");
   const pestanasVisibles = PESTANAS.filter(
     ([k]) => (k !== "recetas" && k !== "estudios") || verClinico,
-  ).filter(([k]) => k !== "citas" || puede(ctx, "agenda.leer"));
+  )
+    .filter(([k]) => k !== "citas" || puede(ctx, "agenda.leer"))
+    .filter(([k]) => k !== "cuenta" || puede(ctx, "caja.leer"));
 
   return (
     <>
@@ -108,9 +117,14 @@ export default async function FichaPage({
             </EnlaceBoton>
           ) : null}
           {puede(ctx, "agenda.gestionar") ? (
-            <EnlaceBoton href={`/agenda/nueva?paciente=${p.id}`} variante="secundario">
-              Nueva cita
-            </EnlaceBoton>
+            <>
+              <EnlaceBoton href={`/agenda/admision?paciente=${p.id}`} variante="secundario">
+                Admitir sin cita
+              </EnlaceBoton>
+              <EnlaceBoton href={`/agenda/nueva?paciente=${p.id}`} variante="secundario">
+                Nueva cita
+              </EnlaceBoton>
+            </>
           ) : null}
           {permisos.exportar ? (
             <>
@@ -172,6 +186,9 @@ export default async function FichaPage({
           ) : null}
           {pestana === "adjuntos" ? <Adjuntos ficha={ficha} permisos={permisos} /> : null}
           {pestana === "citas" ? <PestanaCitas pacienteId={p.id} /> : null}
+          {pestana === "cuenta" && puede(ctx, "caja.leer") ? (
+            <PestanaCuenta pacienteId={p.id} />
+          ) : null}
           {pestana === "recetas" && verClinico ? <PestanaRecetas pacienteId={p.id} /> : null}
           {pestana === "estudios" && verClinico ? <PestanaEstudios pacienteId={p.id} /> : null}
           {pestana === "documentos" ? (

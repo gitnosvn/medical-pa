@@ -2,9 +2,11 @@ import { conContexto, json } from "@/server/auth/api";
 import { auditarCtx } from "@/server/contexto";
 import {
   pdfAtencion,
+  pdfCobro,
   pdfDocumento,
   pdfEstudio,
   pdfPaciente,
+  pdfPresupuesto,
   pdfReceta,
   type ArchivoPdf,
 } from "@/server/pdf/documentos";
@@ -17,6 +19,8 @@ const GENERADORES = {
   documento: pdfDocumento,
   estudio: pdfEstudio,
   paciente: pdfPaciente,
+  cobro: pdfCobro,
+  presupuesto: pdfPresupuesto,
 } as const satisfies Record<string, (ctx: never, id: string) => Promise<ArchivoPdf>>;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

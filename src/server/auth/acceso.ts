@@ -3,6 +3,7 @@ import type { Db } from "@/db/client";
 import { configuracion, sesion, usuario } from "@/db/schema";
 import { auditar } from "../contexto";
 import { sha256, tokenAleatorio } from "../cripto";
+import { registroProfesional } from "@/lib/registro";
 import { permisosDe, type Permiso, type Rol } from "../permisos";
 import {
   hashPassword,
@@ -339,7 +340,8 @@ export async function validarSesion(
     usuario: fila.u.usuario,
     nombre: fila.u.nombre,
     roles: fila.u.roles,
-    colegiatura: fila.u.colegiatura,
+    // Registro completo (CMP35132-RNE28290): es lo que queda sellado al firmar o emitir.
+    colegiatura: registroProfesional(fila.u),
     debeCambiarPassword: fila.u.debeCambiarPassword,
     permisos: permisosDe(fila.u.roles, { asistenteVeClinico: conf?.asistenteVeClinico }),
     inactividadMinutos: op.inactividadMinutos,

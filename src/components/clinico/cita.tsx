@@ -76,7 +76,9 @@ export function TarjetaCita({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="text-sm font-semibold tabular-nums">
-            {horaLocal(c.inicio)}–{horaLocal(c.fin)}
+            {c.sinReserva
+              ? `Llegó ${horaLocal(c.llegadaEn ?? c.inicio)} · sin cita`
+              : `${horaLocal(c.inicio)}–${horaLocal(c.fin)}`}
           </p>
           <Link
             href={`/agenda/${c.id}`}

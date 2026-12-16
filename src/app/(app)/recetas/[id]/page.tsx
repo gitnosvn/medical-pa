@@ -7,6 +7,7 @@ import { Confirmar } from "@/components/ui/confirmar";
 import { EnlacePdf } from "@/components/ui/enlace-pdf";
 import { IconoVolver } from "@/components/ui/iconos";
 import { fechaHora } from "@/lib/formato";
+import { mostrarRegistro } from "@/lib/registro";
 import { exigirContexto } from "@/server/auth/sesion-next";
 import { ErrorNoEncontrado, puede } from "@/server/contexto";
 import { alertasPaciente } from "@/server/datos/pacientes";
@@ -146,8 +147,8 @@ export default async function RecetaPage({ params }: { params: Promise<{ id: str
             <Tarjeta titulo="Emisión">
               <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <div>
-                  <dt className="text-sm text-texto-suave">Colegiatura</dt>
-                  <dd>{r.colegiatura}</dd>
+                  <dt className="text-sm text-texto-suave">Registro profesional</dt>
+                  <dd>{mostrarRegistro(r.colegiatura)}</dd>
                 </div>
                 <div>
                   <dt className="text-sm text-texto-suave">Emitida</dt>

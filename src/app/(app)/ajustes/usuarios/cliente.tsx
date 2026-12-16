@@ -3,7 +3,12 @@
 import { useActionState } from "react";
 import { Campo } from "@/components/ui/campo";
 import { AvisoFormulario, BotonEnviar } from "@/components/ui/formulario";
-import { accionCrearUsuario, accionRestablecer, type EstadoCredenciales } from "../acciones";
+import {
+  accionCrearUsuario,
+  accionEditarUsuario,
+  accionRestablecer,
+  type EstadoCredenciales,
+} from "../acciones";
 
 /** Credenciales iniciales: se muestran una sola vez y no se guardan en claro. */
 function Credenciales({ c }: { c: NonNullable<EstadoCredenciales["credenciales"]> }) {
@@ -58,7 +63,11 @@ export function FormNuevoUsuario() {
   const v = (estado.valores ?? {}) as Record<string, string>;
   if (estado.credenciales) return <Credenciales c={estado.credenciales} />;
   return (
-    <form action={enviar} className="grid grid-cols-1 gap-4 md:grid-cols-2">
+    <form
+      action={enviar}
+      aria-label="Nuevo usuario"
+      className="grid grid-cols-1 gap-4 md:grid-cols-2"
+    >
       <div className="md:col-span-2">
         <AvisoFormulario error={estado.error} />
       </div>
@@ -100,6 +109,19 @@ export function FormNuevoUsuario() {
         defaultValue={v.colegiatura}
         error={e.colegiatura}
       />
+      <Campo
+        etiqueta="Siglas del colegio"
+        name="colegio"
+        defaultValue={v.colegio ?? "CMP"}
+        error={e.colegio}
+      />
+      <Campo
+        etiqueta="RNE (Registro Nacional de Especialista)"
+        name="rne"
+        defaultValue={v.rne}
+        error={e.rne}
+        ayuda="En documentos: CMP35132-RNE28290"
+      />
       <Campo etiqueta="Especialidad" name="especialidad" defaultValue={v.especialidad} />
       <Campo etiqueta="Correo" name="email" tipo="email" defaultValue={v.email} error={e.email} />
       <div className="flex items-end">
@@ -123,6 +145,92 @@ export function RestablecerAcceso({ id, nombre }: { id: string; nombre: string }
       >
         Restablecer acceso
       </BotonEnviar>
+    </form>
+  );
+}
+
+export function FormEditarUsuario({
+  id,
+  inicial,
+}: {
+  id: string;
+  inicial: {
+    nombre: string;
+    roles: string[];
+    colegiatura: string;
+    colegio: string;
+    rne: string;
+    especialidad: string;
+    email: string;
+  };
+}) {
+  const [estado, enviar] = useActionState(accionEditarUsuario.bind(null, id), {});
+  const e = estado.campos ?? {};
+  return (
+    <form
+      action={enviar}
+      aria-label={`Editar ${inicial.nombre}`}
+      className="grid grid-cols-1 gap-3 md:grid-cols-2"
+    >
+      <div className="md:col-span-2">
+        <AvisoFormulario error={estado.error} mensaje={estado.ok ? estado.mensaje : undefined} />
+      </div>
+      <Campo
+        etiqueta="Nombre"
+        name="nombre"
+        required
+        defaultValue={inicial.nombre}
+        error={e.nombre}
+        className="md:col-span-2"
+      />
+      <fieldset className="md:col-span-2">
+        <legend className="text-sm font-medium">Roles</legend>
+        <div className="flex flex-wrap gap-4">
+          {ROLES.map(([valor, texto]) => (
+            <label key={valor} className="inline-flex min-h-tactil items-center gap-2">
+              <input
+                type="checkbox"
+                name="roles"
+                value={valor}
+                defaultChecked={inicial.roles.includes(valor)}
+                className="size-6 accent-primario"
+              />
+              {texto}
+            </label>
+          ))}
+        </div>
+        {e.roles ? <p className="text-sm font-medium text-peligro">{e.roles}</p> : null}
+      </fieldset>
+      <Campo
+        etiqueta="Colegiatura"
+        name="colegiatura"
+        defaultValue={inicial.colegiatura}
+        error={e.colegiatura}
+      />
+      <Campo
+        etiqueta="Siglas del colegio"
+        name="colegio"
+        defaultValue={inicial.colegio}
+        error={e.colegio}
+      />
+      <Campo
+        etiqueta="RNE (Registro Nacional de Especialista)"
+        name="rne"
+        defaultValue={inicial.rne}
+        error={e.rne}
+        ayuda="En documentos: CMP35132-RNE28290. Los documentos ya emitidos conservan su registro."
+      />
+      <Campo etiqueta="Especialidad" name="especialidad" defaultValue={inicial.especialidad} />
+      <Campo
+        etiqueta="Correo"
+        name="email"
+        tipo="email"
+        defaultValue={inicial.email}
+        error={e.email}
+      />
+      <div className="flex items-end">
+        <BotonEnviar className="w-full md:w-auto">Guardar cambios</BotonEnviar>
+      </div>
     </form>
   );
 }

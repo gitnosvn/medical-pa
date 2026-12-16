@@ -31,6 +31,12 @@ export default async function AjustesPage() {
       texto: "Accesos, lecturas de historias, cambios y exportaciones; verificación de integridad.",
     },
     {
+      permiso: "tarifas.gestionar",
+      href: "/ajustes/tarifas",
+      titulo: "Tarifas y aseguradoras",
+      texto: "Actos cobrables, precios particulares y por aseguradora, con vigencia.",
+    },
+    {
       permiso: "medicamentos.gestionar",
       href: "/ajustes/medicamentos",
       titulo: "Medicamentos",

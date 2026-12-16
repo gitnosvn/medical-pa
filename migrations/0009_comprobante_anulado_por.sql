@@ -1,0 +1,2 @@
+ALTER TABLE "comprobante_externo" ADD COLUMN "anulado_por" uuid;--> statement-breakpoint
+ALTER TABLE "comprobante_externo" ADD CONSTRAINT "comprobante_externo_anulado_por_usuario_id_fk" FOREIGN KEY ("anulado_por") REFERENCES "public"."usuario"("id") ON DELETE no action ON UPDATE no action;

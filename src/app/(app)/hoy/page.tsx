@@ -4,16 +4,22 @@ import { TarjetaCita } from "@/components/clinico/cita";
 import { EncabezadoPagina, EstadoVacio, Tarjeta } from "@/components/ui/basicos";
 import { EnlaceBoton } from "@/components/ui/boton";
 import { fechaLarga, rangoDias } from "@/lib/agenda-fechas";
-import { fechaHora, hoyISO } from "@/lib/formato";
+import { fechaHora, hoyISO, soles } from "@/lib/formato";
 import { exigirContexto } from "@/server/auth/sesion-next";
 import { puede } from "@/server/contexto";
 import { listarCitas, listarEspera } from "@/server/datos/agenda";
 import { pendientesDeFirma } from "@/server/datos/atenciones";
+import { resumenPendientes } from "@/server/datos/caja";
 import { estudiosPendientes } from "@/server/datos/estudios";
 
 export const metadata: Metadata = { title: "Hoy" };
 
-export default async function HoyPage() {
+export default async function HoyPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ admitido?: string }>;
+}) {
+  const admitido = (await searchParams).admitido === "1";
   const ctx = await exigirContexto();
   const hoy = hoyISO();
   const esProfesional = ctx.usuario.roles.includes("PROFESIONAL");
@@ -28,6 +34,7 @@ export default async function HoyPage() {
     clinico ? pendientesDeFirma(ctx) : Promise.resolve(null),
     clinico ? estudiosPendientes(ctx) : Promise.resolve(null),
   ]);
+  const cobrosAbiertos = puede(ctx, "caja.leer") ? await resumenPendientes(ctx) : null;
   const permisos = {
     gestionar: puede(ctx, "agenda.gestionar"),
     atender: puede(ctx, "clinico.escribir") && esProfesional,
@@ -45,10 +52,25 @@ export default async function HoyPage() {
         descripcion={`${fechaLarga(hoy)}${citas ? ` · ${citas.length} cita${citas.length === 1 ? "" : "s"}` : ""}`}
         acciones={
           permisos.gestionar ? (
-            <EnlaceBoton href={`/agenda/nueva?fecha=${hoy}`}>Nueva cita</EnlaceBoton>
+            <div className="flex flex-wrap gap-2">
+              <EnlaceBoton href="/agenda/admision" data-testid="admision-sin-cita">
+                Admitir sin cita
+              </EnlaceBoton>
+              <EnlaceBoton href={`/agenda/nueva?fecha=${hoy}`} variante="secundario">
+                Nueva cita
+              </EnlaceBoton>
+            </div>
           ) : null
         }
       />
+      {admitido ? (
+        <p
+          role="status"
+          className="mb-4 rounded-lg border border-exito bg-exito-suave p-3 font-medium text-exito"
+        >
+          Paciente admitido: está en la sala de espera.
+        </p>
+      ) : null}
       {!verAgenda ? (
         <EstadoVacio>Tu rol no tiene agenda. Usa Ajustes para la administración.</EstadoVacio>
       ) : (
@@ -161,9 +183,31 @@ export default async function HoyPage() {
                 )}
               </Tarjeta>
             ) : null}
-            <Tarjeta titulo="Cobros abiertos">
-              <EstadoVacio>La caja llega en la Fase 3.</EstadoVacio>
-            </Tarjeta>
+            {cobrosAbiertos ? (
+              <Tarjeta
+                titulo="Cobros con saldo"
+                acciones={
+                  <Link
+                    href="/caja?tab=pendientes"
+                    className="inline-flex min-h-tactil min-w-tactil items-center justify-center px-2 text-sm font-medium text-primario"
+                  >
+                    Ver
+                  </Link>
+                }
+              >
+                {cobrosAbiertos.cobros ? (
+                  <p data-testid="cobros-abiertos">
+                    {cobrosAbiertos.cobros} cobro{cobrosAbiertos.cobros === 1 ? "" : "s"} ·{" "}
+                    <span className="font-semibold tabular-nums">
+                      {soles(cobrosAbiertos.saldo)}
+                    </span>{" "}
+                    pendiente
+                  </p>
+                ) : (
+                  <EstadoVacio>No hay saldos pendientes.</EstadoVacio>
+                )}
+              </Tarjeta>
+            ) : null}
           </aside>
         </div>
       )}

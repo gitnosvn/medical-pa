@@ -21,6 +21,8 @@ export function rutasProfesional(): string[] {
     "/agenda?vista=semana",
     "/agenda?vista=proximas",
     "/agenda/nueva",
+    "/agenda/admision",
+    "/pacientes/nuevo?admitir=1",
     "/agenda/espera",
     `/agenda/${d.fase2.citaHoy}`,
     `/agenda/${d.fase2.citaManana}`,
@@ -38,6 +40,18 @@ export function rutasProfesional(): string[] {
     `/consentimientos/nuevo?paciente=${d.pacientes.menor}`,
     "/ajustes/medicamentos",
     "/ajustes/plantillas",
+    // Fase 3
+    "/caja",
+    "/caja?tab=pendientes",
+    "/caja?tab=cobros",
+    "/caja?tab=presupuestos",
+    "/caja/cobros/nuevo",
+    `/caja/cobros/${d.fase3.cobro}`,
+    "/caja/presupuestos/nuevo",
+    `/caja/presupuestos/${d.fase3.presupuesto}`,
+    "/caja/reportes",
+    `/pacientes/${d.pacientes.adulto}?tab=cuenta`,
+    "/ajustes/tarifas",
     "/caja",
     "/ajustes",
     "/ajustes/sistema-diseno",
@@ -52,6 +66,7 @@ export const RUTAS_ADMIN = [
   "/ajustes/incidentes",
   "/ajustes/consultorio",
   "/ajustes/medicamentos",
+  "/ajustes/tarifas",
 ];
 
 /** Para compatibilidad con pruebas de la Fase 0. */

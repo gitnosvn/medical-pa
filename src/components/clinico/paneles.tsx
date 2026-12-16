@@ -9,10 +9,11 @@ import { SubirAdjunto } from "@/app/(app)/pacientes/[id]/cliente";
 import { EstadoVacio, Insignia, Tarjeta } from "@/components/ui/basicos";
 import { EnlaceBoton, clasesBoton } from "@/components/ui/boton";
 import { horaLocal, instanteALocal } from "@/lib/agenda-fechas";
-import { fechaCorta, fechaHora } from "@/lib/formato";
+import { fechaCorta, fechaHora, soles } from "@/lib/formato";
 import { exigirContexto } from "@/server/auth/sesion-next";
 import { puede } from "@/server/contexto";
 import { citasPaciente } from "@/server/datos/agenda";
+import { listarCobros, presupuestosPaciente, saldoPaciente } from "@/server/datos/caja";
 import {
   consentimientosPaciente,
   documentosPaciente,
@@ -23,7 +24,9 @@ import {
   ETIQUETA_TIPO_ESTUDIO,
   estudiosPaciente,
 } from "@/server/datos/estudios";
-import { recetasPaciente } from "@/server/datos/recetas";
+import { EditorReceta } from "@/app/(app)/recetas/[id]/editor";
+import { EnlacePdf } from "@/components/ui/enlace-pdf";
+import { listarPlantillasReceta, obtenerReceta, recetasPaciente } from "@/server/datos/recetas";
 import { InsigniaCita } from "./cita";
 
 const ESTADO_RECETA = {
@@ -91,6 +94,94 @@ export async function PanelRecetas({
         <EstadoVacio>Sin recetas.</EstadoVacio>
       )}
     </Tarjeta>
+  );
+}
+
+/**
+ * Receta dentro de la consulta (después del tratamiento): el borrador propio se
+ * edita aquí mismo; las emitidas se listan con su PDF.
+ */
+export async function SeccionRecetaAtencion({
+  pacienteId,
+  atencionId,
+}: {
+  pacienteId: string;
+  atencionId: string;
+}) {
+  const ctx = await exigirContexto();
+  const recetas = await recetasPaciente(ctx, pacienteId, atencionId);
+  const crear = puede(ctx, "receta.emitir") && ctx.usuario.roles.includes("PROFESIONAL");
+  const resumenBorrador = crear
+    ? recetas.find((r) => r.estado === "BORRADOR" && r.profesionalId === ctx.usuario.id)
+    : undefined;
+  const [borrador, plantillas] = resumenBorrador
+    ? await Promise.all([obtenerReceta(ctx, resumenBorrador.id), listarPlantillasReceta(ctx)])
+    : [null, []];
+  const otras = recetas.filter((r) => r.id !== resumenBorrador?.id);
+  return (
+    <div className="flex flex-col gap-3" data-testid="receta-atencion">
+      {otras.length ? (
+        <ul className="flex flex-col gap-2">
+          {otras.map((r) => (
+            <li key={r.id} className="rounded-lg border border-borde p-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Link
+                  href={`/recetas/${r.id}`}
+                  className="inline-flex min-h-tactil items-center font-semibold text-primario underline-offset-4 hover:underline"
+                >
+                  {r.numero ? `Receta N.° ${String(r.numero).padStart(6, "0")}` : "Borrador"} ·{" "}
+                  {fechaHora(r.fecha)}
+                </Link>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Insignia tono={ESTADO_RECETA[r.estado][1]}>
+                    {ESTADO_RECETA[r.estado][0]}
+                  </Insignia>
+                  {r.estado !== "BORRADOR" ? <EnlacePdf tipo="receta" id={r.id} /> : null}
+                </div>
+              </div>
+              <p className="text-sm break-words text-texto-suave">
+                {r.medicamentos.join(" · ") || "Sin medicamentos"}
+              </p>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {borrador ? (
+        <div className="flex flex-col gap-2 rounded-lg border border-aviso p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold">Receta en borrador</p>
+            <Link
+              href={`/recetas/${borrador.id}`}
+              className="inline-flex min-h-tactil items-center text-sm font-medium text-primario underline-offset-4 hover:underline"
+            >
+              Abrir en pantalla completa
+            </Link>
+          </div>
+          <EditorReceta
+            id={borrador.id}
+            lineasIniciales={borrador.lineas.map(({ id: _i, orden: _o, ...l }) => l)}
+            indicacionesIniciales={borrador.indicacionesGenerales ?? ""}
+            plantillas={plantillas.map((p) => ({ id: p.id, nombre: p.nombre }))}
+            puedeEmitir={!!ctx.usuario.colegiatura}
+          />
+        </div>
+      ) : crear ? (
+        <form action={accionNuevaReceta}>
+          <input type="hidden" name="pacienteId" value={pacienteId} />
+          <input type="hidden" name="atencionId" value={atencionId} />
+          <input type="hidden" name="volver" value="atencion" />
+          <button
+            type="submit"
+            className={clasesBoton(otras.length ? "secundario" : "primario")}
+            data-testid="nueva-receta"
+          >
+            {otras.length ? "Otra receta" : "Crear receta"}
+          </button>
+        </form>
+      ) : !otras.length ? (
+        <EstadoVacio>Sin recetas en esta atención.</EstadoVacio>
+      ) : null}
+    </div>
   );
 }
 
@@ -329,5 +420,116 @@ export async function PanelCitas({ pacienteId }: { pacienteId: string }) {
         <EstadoVacio>Sin citas registradas.</EstadoVacio>
       )}
     </Tarjeta>
+  );
+}
+
+/** Cuenta del paciente: saldo, cobros y presupuestos (Fase 3). */
+export async function PanelCuenta({ pacienteId }: { pacienteId: string }) {
+  const ctx = await exigirContexto();
+  const [saldo, cobros, presupuestos] = await Promise.all([
+    saldoPaciente(ctx, pacienteId),
+    listarCobros(ctx, { pacienteId, limite: 100 }),
+    presupuestosPaciente(ctx, pacienteId),
+  ]);
+  const cobrar = puede(ctx, "caja.cobrar");
+  return (
+    <div className="flex flex-col gap-4">
+      <Tarjeta
+        titulo="Saldo"
+        acciones={
+          cobrar ? (
+            <div className="flex flex-wrap gap-2">
+              <EnlaceBoton href={`/caja/cobros/nuevo?paciente=${pacienteId}`} className="text-sm">
+                Nuevo cobro
+              </EnlaceBoton>
+              <EnlaceBoton
+                href={`/caja/presupuestos/nuevo?paciente=${pacienteId}`}
+                variante="secundario"
+                className="text-sm"
+              >
+                Presupuesto
+              </EnlaceBoton>
+            </div>
+          ) : null
+        }
+      >
+        <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4" data-testid="saldo-paciente">
+          <div>
+            <dt className="text-sm text-texto-suave">Facturado</dt>
+            <dd className="font-semibold tabular-nums">{soles(saldo.total)}</dd>
+          </div>
+          <div>
+            <dt className="text-sm text-texto-suave">Pagado</dt>
+            <dd className="font-semibold tabular-nums">{soles(saldo.pagado)}</dd>
+          </div>
+          <div>
+            <dt className="text-sm text-texto-suave">Debe el paciente</dt>
+            <dd className={`font-semibold tabular-nums ${saldo.saldoPaciente ? "text-aviso" : ""}`}>
+              {soles(saldo.saldoPaciente)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-sm text-texto-suave">Pendiente aseguradoras</dt>
+            <dd className="font-semibold tabular-nums">{soles(saldo.saldoAseguradoras)}</dd>
+          </div>
+        </dl>
+      </Tarjeta>
+      <Tarjeta titulo="Cobros">
+        {cobros.length ? (
+          <ul className="flex flex-col gap-2">
+            {cobros.map((c) => (
+              <li
+                key={c.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-borde p-2"
+              >
+                <div className="min-w-0">
+                  <Link
+                    href={`/caja/cobros/${c.id}`}
+                    className="inline-flex min-h-tactil items-center font-semibold text-primario"
+                  >
+                    N.° {String(c.numero).padStart(6, "0")} · {fechaCorta(c.fecha)}
+                  </Link>
+                  <p className="text-sm text-texto-suave">
+                    {c.aseguradora ?? "Particular"} · total {soles(c.total)}
+                  </p>
+                </div>
+                {c.estado === "ANULADO" ? (
+                  <Insignia tono="peligro">Anulado</Insignia>
+                ) : c.saldo ? (
+                  <Insignia tono="aviso">Saldo {soles(c.saldo)}</Insignia>
+                ) : (
+                  <Insignia tono="exito">Pagado</Insignia>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EstadoVacio>Sin cobros.</EstadoVacio>
+        )}
+      </Tarjeta>
+      {presupuestos.length ? (
+        <Tarjeta titulo="Presupuestos">
+          <ul className="flex flex-col gap-2">
+            {presupuestos.map((p) => (
+              <li
+                key={p.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-borde p-2"
+              >
+                <Link
+                  href={`/caja/presupuestos/${p.id}`}
+                  className="inline-flex min-h-tactil items-center font-semibold text-primario"
+                >
+                  N.° {String(p.numero).padStart(6, "0")} · {soles(p.total)}
+                </Link>
+                <span className="text-sm text-texto-suave">
+                  {p.vencido ? "Vencido" : p.estado.toLowerCase()} · hasta{" "}
+                  {fechaCorta(p.vigenteHasta)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Tarjeta>
+      ) : null}
+    </div>
   );
 }

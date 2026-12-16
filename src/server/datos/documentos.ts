@@ -14,6 +14,7 @@ import { MARCADORES } from "@/db/plantillas";
 import { esFechaIso } from "@/lib/agenda-fechas";
 import { edadTexto, esMenor, fechaCorta, fechaHora, hoyISO, nombreCompleto } from "@/lib/formato";
 import { jsonCanonico } from "@/lib/json-canonico";
+import { mostrarRegistro } from "@/lib/registro";
 import {
   auditarCtx,
   ErrorNoEncontrado,
@@ -123,7 +124,7 @@ async function valoresBase(
     "paciente.edad": edadTexto(p.fechaNac),
     hoy: fechaCorta(hoyISO()),
     "profesional.nombre": ctx.usuario.nombre,
-    "profesional.colegiatura": ctx.usuario.colegiatura ?? "—",
+    "profesional.colegiatura": mostrarRegistro(ctx.usuario.colegiatura),
     "consultorio.nombre": conf?.nombreConsultorio ?? "",
     "consultorio.direccion": conf?.direccion ?? "",
     "atencion.fecha": fechaCorta(hoyISO()),

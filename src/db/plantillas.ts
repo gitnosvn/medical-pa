@@ -9,7 +9,14 @@ type Tipo = (typeof plantillaDocumento.$inferInsert)["tipo"];
  * un especialista antes de usarlas con pacientes reales (ver
  * docs/pendientes-legales.md). Se editan creando versiones nuevas en Ajustes.
  */
-export const PLANTILLAS_BASE: { tipo: Tipo; nombre: string; titulo: string; cuerpo: string }[] = [
+export const PLANTILLAS_BASE: {
+  tipo: Tipo;
+  nombre: string;
+  titulo: string;
+  cuerpo: string;
+  /** Versión base: si cambia el texto incluido, se sube (las anteriores se conservan). */
+  version?: number;
+}[] = [
   {
     tipo: "JUSTIFICANTE",
     nombre: "Justificante de asistencia",
@@ -69,8 +76,10 @@ Indicaciones al alta:
   {
     tipo: "CONSENTIMIENTO",
     nombre: "Consentimiento informado",
+    // v2: muestra el registro profesional completo (CMP…-RNE…) sin la palabra «colegiatura».
+    version: 2,
     titulo: "Consentimiento informado",
-    cuerpo: `Yo, {{campo.firmante}}{{campo.en_calidad}}, declaro que el profesional {{profesional.nombre}} (colegiatura {{profesional.colegiatura}}) me ha explicado en términos comprensibles el siguiente procedimiento para {{paciente.nombre}} ({{paciente.documento}}):
+    cuerpo: `Yo, {{campo.firmante}}{{campo.en_calidad}}, declaro que el profesional {{profesional.nombre}} ({{profesional.colegiatura}}) me ha explicado en términos comprensibles el siguiente procedimiento para {{paciente.nombre}} ({{paciente.documento}}):
 
 Procedimiento: {{campo.procedimiento}}
 
@@ -89,11 +98,14 @@ DNI:`,
   },
 ];
 
-/** Inserta la versión 1 de cada plantilla base si no existe (idempotente). */
+/**
+ * Inserta la versión base de cada plantilla si no existe (idempotente). Nunca
+ * modifica versiones existentes; si alguien ya creó esa versión, se respeta.
+ */
 export async function asegurarPlantillasBase(db: Db): Promise<number> {
   const r = await db
     .insert(plantillaDocumento)
-    .values(PLANTILLAS_BASE.map((p) => ({ ...p, version: 1 })))
+    .values(PLANTILLAS_BASE.map((p) => ({ ...p, version: p.version ?? 1 })))
     .onConflictDoNothing()
     .returning({ id: plantillaDocumento.id });
   return r.length;

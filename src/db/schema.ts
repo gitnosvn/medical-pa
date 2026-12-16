@@ -96,6 +96,10 @@ export const usuario = pgTable(
     roles: rol("roles").array().notNull(),
     /** Colegiatura (CMP u otra). Obligatoria para firmar atenciones. */
     colegiatura: text("colegiatura"),
+    /** Siglas del colegio profesional (CMP, COP, CEP…). */
+    colegio: text("colegio").notNull().default("CMP"),
+    /** Registro Nacional de Especialista (opcional). */
+    rne: text("rne"),
     especialidad: text("especialidad"),
     email: text("email"),
     passwordHash: text("password_hash").notNull(),
@@ -530,6 +534,11 @@ export const cita = pgTable(
     atencionId: uuid("atencion_id").references(() => atencion.id),
     motivoCancelacion: text("motivo_cancelacion"),
     llegadaEn: timestamp("llegada_en", { withTimezone: true }),
+    /**
+     * Admisión sin cita (el paciente llegó sin reserva). Es un turno de la sala
+     * de espera, no reserva horario: no entra en la restricción de solapes.
+     */
+    sinReserva: boolean("sin_reserva").notNull().default(false),
     creadoPor: uuid("creado_por")
       .notNull()
       .references(() => usuario.id),
@@ -863,4 +872,267 @@ export const consentimiento = pgTable(
     ...tiempos,
   },
   (t) => [index("consentimiento_paciente_idx").on(t.pacienteId, t.creadoEn)],
+);
+
+// ---------------------------------------------------------------------------
+// Fase 3 · Gestión económica (importes en céntimos enteros)
+// ---------------------------------------------------------------------------
+
+/** Aseguradora / compañía (EPS, seguro privado, convenio). */
+export const aseguradora = pgTable("aseguradora", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nombre: text("nombre").notNull().unique(),
+  ruc: text("ruc"),
+  contacto: text("contacto"),
+  telefono: text("telefono"),
+  email: text("email"),
+  activa: boolean("activa").notNull().default(true),
+  ficticio: boolean("ficticio").notNull().default(false),
+  ...tiempos,
+});
+
+/** Acto o servicio cobrable (consulta, control, procedimiento…). */
+export const acto = pgTable("acto", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  codigo: text("codigo").notNull().unique(),
+  nombre: text("nombre").notNull(),
+  activo: boolean("activo").notNull().default(true),
+  ...tiempos,
+});
+
+/**
+ * Tarifa de un acto: particular (sin aseguradora) o por aseguradora, con
+ * vigencia. La base impide vigencias solapadas para el mismo acto y pagador
+ * (restricción EXCLUDE en la migración 0008).
+ */
+export const tarifa = pgTable(
+  "tarifa",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    actoId: uuid("acto_id")
+      .notNull()
+      .references(() => acto.id),
+    aseguradoraId: uuid("aseguradora_id").references(() => aseguradora.id),
+    importe: integer("importe").notNull(),
+    vigenteDesde: date("vigente_desde").notNull(),
+    vigenteHasta: date("vigente_hasta"),
+    creadoPor: uuid("creado_por").references(() => usuario.id),
+    ...tiempos,
+  },
+  (t) => [
+    index("tarifa_acto_idx").on(t.actoId),
+    check("tarifa_importe", sql`${t.importe} >= 0`),
+    check(
+      "tarifa_vigencia",
+      sql`${t.vigenteHasta} IS NULL OR ${t.vigenteHasta} >= ${t.vigenteDesde}`,
+    ),
+  ],
+);
+
+export const pagador = pgEnum("pagador", ["PACIENTE", "ASEGURADORA"]);
+export const estadoCobro = pgEnum("estado_cobro", ["VIGENTE", "ANULADO"]);
+
+/**
+ * Cobro (cuenta) con líneas. Las líneas no se modifican después de crearlo; se
+ * corrige anulando y creando otro. El saldo NO se guarda: total − pagos válidos
+ * (vista cobro_saldo). La base impide pagar más que el total.
+ */
+export const cobro = pgTable(
+  "cobro",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    numero: bigint("numero", { mode: "number" }).notNull().unique(),
+    pacienteId: uuid("paciente_id")
+      .notNull()
+      .references(() => paciente.id),
+    atencionId: uuid("atencion_id").references(() => atencion.id),
+    citaId: uuid("cita_id").references(() => cita.id),
+    pagador: pagador("pagador").notNull().default("PACIENTE"),
+    aseguradoraId: uuid("aseguradora_id").references(() => aseguradora.id),
+    fecha: date("fecha").notNull(),
+    total: integer("total").notNull(),
+    notas: text("notas"),
+    estado: estadoCobro("estado").notNull().default("VIGENTE"),
+    creadoPor: uuid("creado_por")
+      .notNull()
+      .references(() => usuario.id),
+    anuladoEn: timestamp("anulado_en", { withTimezone: true }),
+    anuladoPor: uuid("anulado_por").references(() => usuario.id),
+    motivoAnulacion: text("motivo_anulacion"),
+    ...tiempos,
+  },
+  (t) => [
+    index("cobro_paciente_idx").on(t.pacienteId, t.fecha),
+    index("cobro_fecha_idx").on(t.fecha),
+    check("cobro_total", sql`${t.total} >= 0`),
+    check(
+      "cobro_pagador_aseguradora",
+      sql`(${t.pagador} = 'ASEGURADORA') = (${t.aseguradoraId} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export const cobroLinea = pgTable(
+  "cobro_linea",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cobroId: uuid("cobro_id")
+      .notNull()
+      .references(() => cobro.id),
+    orden: integer("orden").notNull(),
+    actoId: uuid("acto_id").references(() => acto.id),
+    concepto: text("concepto").notNull(),
+    cantidad: integer("cantidad").notNull(),
+    precioUnitario: integer("precio_unitario").notNull(),
+    descuento: integer("descuento").notNull().default(0),
+    importe: integer("importe").notNull(),
+  },
+  (t) => [
+    index("cobro_linea_cobro_idx").on(t.cobroId, t.orden),
+    check("cobro_linea_cantidad", sql`${t.cantidad} BETWEEN 1 AND 999`),
+    check("cobro_linea_precio", sql`${t.precioUnitario} >= 0 AND ${t.descuento} >= 0`),
+    check(
+      "cobro_linea_importe",
+      sql`${t.importe} = ${t.cantidad} * ${t.precioUnitario} - ${t.descuento} AND ${t.importe} >= 0`,
+    ),
+  ],
+);
+
+export const medioPago = pgEnum("medio_pago", [
+  "EFECTIVO",
+  "TARJETA",
+  "YAPE_PLIN",
+  "TRANSFERENCIA",
+  "OTRO",
+]);
+
+/** Pago (abono) de un cobro. Solo inserción; se anula con motivo, nunca se borra. */
+export const pago = pgTable(
+  "pago",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cobroId: uuid("cobro_id")
+      .notNull()
+      .references(() => cobro.id),
+    fecha: date("fecha").notNull(),
+    importe: integer("importe").notNull(),
+    medio: medioPago("medio").notNull(),
+    referencia: text("referencia"),
+    registradoPor: uuid("registrado_por")
+      .notNull()
+      .references(() => usuario.id),
+    creadoEn: timestamp("creado_en", { withTimezone: true }).notNull().defaultNow(),
+    anuladoEn: timestamp("anulado_en", { withTimezone: true }),
+    anuladoPor: uuid("anulado_por").references(() => usuario.id),
+    motivoAnulacion: text("motivo_anulacion"),
+  },
+  (t) => [
+    index("pago_cobro_idx").on(t.cobroId),
+    index("pago_fecha_idx").on(t.fecha),
+    check("pago_importe", sql`${t.importe} > 0`),
+  ],
+);
+
+export const tipoComprobante = pgEnum("tipo_comprobante", [
+  "RECIBO_HONORARIOS_ELECTRONICO",
+  "BOLETA_ELECTRONICA",
+  "FACTURA_ELECTRONICA",
+  "OTRO",
+]);
+
+/**
+ * Comprobante emitido EXTERNAMENTE (SUNAT) y vinculado a un cobro. El sistema
+ * no emite comprobantes: solo registra tipo, serie y número.
+ */
+export const comprobanteExterno = pgTable(
+  "comprobante_externo",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cobroId: uuid("cobro_id")
+      .notNull()
+      .references(() => cobro.id),
+    tipo: tipoComprobante("tipo").notNull(),
+    serie: text("serie").notNull(),
+    numero: text("numero").notNull(),
+    fechaEmision: date("fecha_emision").notNull(),
+    importe: integer("importe").notNull(),
+    registradoPor: uuid("registrado_por")
+      .notNull()
+      .references(() => usuario.id),
+    creadoEn: timestamp("creado_en", { withTimezone: true }).notNull().defaultNow(),
+    anuladoEn: timestamp("anulado_en", { withTimezone: true }),
+    anuladoPor: uuid("anulado_por").references(() => usuario.id),
+    motivoAnulacion: text("motivo_anulacion"),
+  },
+  (t) => [
+    index("comprobante_cobro_idx").on(t.cobroId),
+    uniqueIndex("comprobante_uq").on(t.tipo, t.serie, t.numero),
+    check("comprobante_importe", sql`${t.importe} > 0`),
+  ],
+);
+
+export const estadoPresupuesto = pgEnum("estado_presupuesto", [
+  "VIGENTE",
+  "ACEPTADO",
+  "RECHAZADO",
+  "ANULADO",
+]);
+
+/** Presupuesto con líneas y vigencia. Al aceptarse puede convertirse en cobro. */
+export const presupuesto = pgTable(
+  "presupuesto",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    numero: bigint("numero", { mode: "number" }).notNull().unique(),
+    pacienteId: uuid("paciente_id")
+      .notNull()
+      .references(() => paciente.id),
+    pagador: pagador("pagador").notNull().default("PACIENTE"),
+    aseguradoraId: uuid("aseguradora_id").references(() => aseguradora.id),
+    fecha: date("fecha").notNull(),
+    vigenteHasta: date("vigente_hasta").notNull(),
+    total: integer("total").notNull(),
+    notas: text("notas"),
+    estado: estadoPresupuesto("estado").notNull().default("VIGENTE"),
+    cobroId: uuid("cobro_id").references(() => cobro.id),
+    creadoPor: uuid("creado_por")
+      .notNull()
+      .references(() => usuario.id),
+    motivoCambio: text("motivo_cambio"),
+    ...tiempos,
+  },
+  (t) => [
+    index("presupuesto_paciente_idx").on(t.pacienteId, t.fecha),
+    check("presupuesto_total", sql`${t.total} >= 0`),
+    check("presupuesto_vigencia", sql`${t.vigenteHasta} >= ${t.fecha}`),
+    check(
+      "presupuesto_pagador_aseguradora",
+      sql`(${t.pagador} = 'ASEGURADORA') = (${t.aseguradoraId} IS NOT NULL)`,
+    ),
+  ],
+);
+
+export const presupuestoLinea = pgTable(
+  "presupuesto_linea",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    presupuestoId: uuid("presupuesto_id")
+      .notNull()
+      .references(() => presupuesto.id),
+    orden: integer("orden").notNull(),
+    actoId: uuid("acto_id").references(() => acto.id),
+    concepto: text("concepto").notNull(),
+    cantidad: integer("cantidad").notNull(),
+    precioUnitario: integer("precio_unitario").notNull(),
+    descuento: integer("descuento").notNull().default(0),
+    importe: integer("importe").notNull(),
+  },
+  (t) => [
+    index("presupuesto_linea_idx").on(t.presupuestoId, t.orden),
+    check("presupuesto_linea_cantidad", sql`${t.cantidad} BETWEEN 1 AND 999`),
+    check(
+      "presupuesto_linea_importe",
+      sql`${t.importe} = ${t.cantidad} * ${t.precioUnitario} - ${t.descuento} AND ${t.importe} >= 0`,
+    ),
+  ],
 );

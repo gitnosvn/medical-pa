@@ -422,6 +422,7 @@ export interface RecetaResumen {
   estado: "BORRADOR" | "EMITIDA" | "ANULADA";
   fecha: Date;
   profesional: string;
+  profesionalId: string;
   atencionId: string | null;
   medicamentos: string[];
 }
@@ -460,6 +461,7 @@ export async function recetasPaciente(
     estado: r.estado,
     fecha: r.emitidaEn ?? r.creadoEn,
     profesional: r.nombreProfesional ?? profesional,
+    profesionalId: r.profesionalId,
     atencionId: r.atencionId,
     medicamentos: lineas.filter((l) => l.recetaId === r.id).map((l) => l.texto),
   }));

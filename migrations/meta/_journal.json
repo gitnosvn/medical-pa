@@ -50,6 +50,48 @@
       "when": 1794117369294,
       "tag": "0006_reglas_operacion",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1794154366871,
+      "tag": "0007_gestion_economica",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1794154368081,
+      "tag": "0008_reglas_economia",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1794154439515,
+      "tag": "0009_comprobante_anulado_por",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794154737868,
+      "tag": "0010_corregir_totales",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1794156126021,
+      "tag": "0011_registro_profesional",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1794193594124,
+      "tag": "0012_admision_sin_cita",
+      "breakpoints": true
     }
   ]
 }

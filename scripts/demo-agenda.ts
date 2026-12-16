@@ -9,7 +9,9 @@
  *   npm run demo:agenda -- --usuario <usuario-profesional>
  */
 import { and, eq, sql } from "drizzle-orm";
+import { registroProfesional } from "../src/lib/registro";
 import { createDb } from "../src/db/client";
+import { sembrarEconomia } from "../src/db/economia-semilla";
 import { sembrarMedicamentos } from "../src/db/medicamentos";
 import { asegurarPlantillasBase } from "../src/db/plantillas";
 import { paciente, usuario } from "../src/db/schema";
@@ -17,6 +19,8 @@ import { sumarDias } from "../src/lib/agenda-fechas";
 import { hoyISO } from "../src/lib/formato";
 import type { Contexto } from "../src/server/contexto";
 import { agregarEspera, cambiarEstadoCita, crearCita } from "../src/server/datos/agenda";
+import { crearCobro, registrarComprobante, registrarPago } from "../src/server/datos/caja";
+import { listarActos } from "../src/server/datos/tarifas";
 import {
   emitirDocumento,
   plantillasVigentes,
@@ -42,6 +46,7 @@ const db = createDb(process.env.DATABASE_URL!, { max: 1 });
 try {
   const meds = await sembrarMedicamentos(admin);
   const plantillas = await asegurarPlantillasBase(admin);
+  await sembrarEconomia(admin);
   console.log(`Catálogo de prueba: ${meds} medicamentos. Plantillas nuevas: ${plantillas}.`);
 
   const [u] = await db.select().from(usuario).where(eq(usuario.usuario, nombreUsuario));
@@ -50,7 +55,13 @@ try {
   const roles = u.roles as Rol[];
   const ctx: Contexto = {
     db,
-    usuario: { id: u.id, nombre: u.nombre, usuario: u.usuario, roles, colegiatura: u.colegiatura },
+    usuario: {
+      id: u.id,
+      nombre: u.nombre,
+      usuario: u.usuario,
+      roles,
+      colegiatura: registroProfesional(u),
+    },
     permisos: permisosDe(roles),
     origen: "script:demo-agenda",
   };
@@ -93,13 +104,19 @@ try {
   if (creadas[1]) await cambiarEstadoCita(ctx, creadas[1], "EN_ESPERA");
   if (creadas[0]) await cambiarEstadoCita(ctx, creadas[0], "CONFIRMADA");
   const espera = await porNhc("HC-00009");
-  if (espera)
-    await agregarEspera(ctx, {
-      pacienteId: espera,
-      motivo: "Desea adelantar su control",
-      prioridad: "ALTA",
-      preferencia: "mañanas",
-    });
+  if (espera) {
+    const [ya] = await db.execute<{ n: number }>(
+      sql`SELECT count(*)::int AS n FROM lista_espera WHERE paciente_id = ${espera} AND estado = 'PENDIENTE'`,
+    );
+    if (!ya?.n) {
+      await agregarEspera(ctx, {
+        pacienteId: espera,
+        motivo: "Desea adelantar su control",
+        prioridad: "ALTA",
+        preferencia: "mañanas",
+      });
+    }
+  }
 
   const rosa = await porNhc("HC-00014");
   if (rosa && u.colegiatura) {
@@ -152,6 +169,42 @@ try {
       }
       console.log("HC-00014: receta emitida, estudio solicitado y justificante.");
     }
+  }
+  // Fase 3: cobros de ejemplo (uno pagado con comprobante y uno con saldo).
+  const [cobrosPrevios] = await db.execute<{ n: number }>(
+    sql`SELECT count(*)::int AS n FROM cobro`,
+  );
+  if (!cobrosPrevios?.n) {
+    const actos = Object.fromEntries((await listarActos(ctx)).map((a) => [a.codigo, a.id]));
+    const rosaId = await porNhc("HC-00014");
+    const otro = await porNhc("HC-00002");
+    if (rosaId && actos.CONS) {
+      const c1 = await crearCobro(ctx, {
+        pacienteId: rosaId,
+        lineas: [{ actoId: actos.CONS, concepto: "Consulta médica", cantidad: 1 }],
+      });
+      await registrarPago(ctx, c1, { importe: "80", medio: "YAPE_PLIN", referencia: "op 000123" });
+      await registrarComprobante(ctx, c1, {
+        tipo: "RECIBO_HONORARIOS_ELECTRONICO",
+        serie: "E001",
+        numero: "1",
+        fechaEmision: hoy,
+        importe: "80",
+      });
+    }
+    if (otro && actos.CTRL && actos.CUR) {
+      const c2 = await crearCobro(ctx, {
+        pacienteId: otro,
+        lineas: [
+          { actoId: actos.CTRL, concepto: "Control", cantidad: 1 },
+          { actoId: actos.CUR, concepto: "Curación", cantidad: 1 },
+        ],
+      });
+      await registrarPago(ctx, c2, { importe: "50", medio: "EFECTIVO" });
+    }
+    console.log(
+      "Caja: 2 cobros de ejemplo (uno pagado con comprobante, otro con saldo de S/ 40.00).",
+    );
   }
   console.log(`Citas creadas: ${creadas.length} (hoy y próximos días). Lista de espera: 1.`);
 } finally {

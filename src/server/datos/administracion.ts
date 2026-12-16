@@ -35,6 +35,20 @@ export const usuarioEsquema = z
       .max(20)
       .transform((v) => v || null)
       .nullish(),
+    colegio: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z]{2,6}$/, "Siglas del colegio: 2 a 6 letras (ej.: CMP)")
+      .optional()
+      .default("CMP"),
+    rne: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[0-9A-Z]{0,20}$/, "RNE: solo letras y números")
+      .transform((v) => v || null)
+      .nullish(),
     especialidad: z
       .string()
       .trim()
@@ -91,6 +105,8 @@ export async function crearUsuarioBase(
     nombre: u.nombre,
     roles: u.roles,
     colegiatura: u.colegiatura ?? null,
+    colegio: u.colegio,
+    rne: u.rne ?? null,
     especialidad: u.especialidad ?? null,
     email: u.email ?? null,
     passwordHash: await hashPassword(passwordTemporal),
@@ -130,6 +146,10 @@ export async function listarUsuarios(ctx: Contexto) {
       nombre: usuario.nombre,
       roles: usuario.roles,
       colegiatura: usuario.colegiatura,
+      colegio: usuario.colegio,
+      rne: usuario.rne,
+      especialidad: usuario.especialidad,
+      email: usuario.email,
       activo: usuario.activo,
       bloqueadoHasta: usuario.bloqueadoHasta,
       debeCambiarPassword: usuario.debeCambiarPassword,
@@ -232,9 +252,10 @@ export async function actualizarUsuario(ctx: Contexto, id: string, entrada: unkn
     entidad: "usuario",
     entidadId: id,
   });
-  const u = validar(usuarioEsquema, entrada);
   const [actual] = await ctx.db.select().from(usuario).where(eq(usuario.id, id)).limit(1);
   if (!actual) throw new ErrorNoEncontrado("Usuario");
+  // El nombre de usuario no se cambia: se valida el resto con el actual.
+  const u = validar(usuarioEsquema, { ...(entrada as object), usuario: actual.usuario });
   if (
     actual.roles.includes("ADMIN") &&
     !u.roles.includes("ADMIN") &&
@@ -248,6 +269,8 @@ export async function actualizarUsuario(ctx: Contexto, id: string, entrada: unkn
       nombre: u.nombre,
       roles: u.roles as Rol[],
       colegiatura: u.colegiatura ?? null,
+      colegio: u.colegio,
+      rne: u.rne ?? null,
       especialidad: u.especialidad ?? null,
       email: u.email ?? null,
       actualizadoEn: sql`now()`,
@@ -257,7 +280,10 @@ export async function actualizarUsuario(ctx: Contexto, id: string, entrada: unkn
     accion: "USUARIO_EDITAR",
     entidad: "usuario",
     entidadId: id,
-    detalle: { roles: u.roles },
+    detalle: {
+      roles: u.roles,
+      campos: ["nombre", "roles", "colegiatura", "colegio", "rne", "especialidad", "email"],
+    },
   });
 }
 

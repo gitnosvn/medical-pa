@@ -3,9 +3,10 @@ import { EncabezadoPagina, Insignia, Tarjeta } from "@/components/ui/basicos";
 import { Confirmar } from "@/components/ui/confirmar";
 import { exigirContexto } from "@/server/auth/sesion-next";
 import { listarUsuarios } from "@/server/datos/administracion";
+import { registroProfesional } from "@/lib/registro";
 import { ETIQUETA_ROL } from "@/server/permisos";
 import { accionActivoUsuario } from "../acciones";
-import { FormNuevoUsuario, RestablecerAcceso } from "./cliente";
+import { FormEditarUsuario, FormNuevoUsuario, RestablecerAcceso } from "./cliente";
 
 export const metadata: Metadata = { title: "Usuarios" };
 
@@ -27,7 +28,7 @@ export default async function UsuariosPage() {
                   <p className="font-semibold break-words">{u.nombre}</p>
                   <p className="text-sm text-texto-suave">
                     {u.usuario} · {u.roles.map((r) => ETIQUETA_ROL[r]).join(", ")}
-                    {u.colegiatura ? ` · Col. ${u.colegiatura}` : ""}
+                    {u.colegiatura ? ` · ${registroProfesional(u)}` : ""}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1">
@@ -44,6 +45,25 @@ export default async function UsuariosPage() {
                   ) : null}
                 </div>
               </div>
+              <details className="mt-3">
+                <summary className="inline-flex min-h-tactil cursor-pointer items-center font-medium text-primario">
+                  Editar datos
+                </summary>
+                <div className="pt-2">
+                  <FormEditarUsuario
+                    id={u.id}
+                    inicial={{
+                      nombre: u.nombre,
+                      roles: u.roles,
+                      colegiatura: u.colegiatura ?? "",
+                      colegio: u.colegio,
+                      rne: u.rne ?? "",
+                      especialidad: u.especialidad ?? "",
+                      email: u.email ?? "",
+                    }}
+                  />
+                </div>
+              </details>
               {u.id !== ctx.usuario.id ? (
                 <div className="mt-3 flex flex-wrap gap-2">
                   <RestablecerAcceso id={u.id} nombre={u.nombre} />

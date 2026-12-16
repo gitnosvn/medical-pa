@@ -5,6 +5,7 @@
 import pdfmake from "pdfmake";
 import type { Content, TDocumentDefinitions } from "pdfmake/interfaces";
 import { fechaHora } from "@/lib/formato";
+import { mostrarRegistro } from "@/lib/registro";
 
 const FUENTES = {
   Helvetica: {
@@ -169,7 +170,7 @@ export function firma(
           { text: textoPdf(nombre), alignment: "center", bold: true, margin: [0, 4, 0, 0] },
           colegiatura
             ? {
-                text: `Colegiatura ${textoPdf(colegiatura)}`,
+                text: textoPdf(mostrarRegistro(colegiatura)),
                 alignment: "center",
                 style: "pequeno",
               }
